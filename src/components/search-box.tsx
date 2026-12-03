@@ -26,7 +26,6 @@ export function SearchBox({ autoFocus = false }: { autoFocus?: boolean }) {
     const q = classifyQuery(text)
     if (q.kind === 'empty') {
       inflight.current?.abort()
-      setState({ status: 'idle' })
       return
     }
     const timer = setTimeout(async () => {
@@ -48,6 +47,9 @@ export function SearchBox({ autoFocus = false }: { autoFocus?: boolean }) {
 
   useEffect(() => () => inflight.current?.abort(), [])
 
+  // An empty box shows nothing, whatever the last search returned.
+  const shown: State = classifyQuery(text).kind === 'empty' ? { status: 'idle' } : state
+
   return (
     <div className="space-y-2">
       <div className="flex h-14 items-center gap-2 rounded-xl border bg-background px-3 shadow-sm focus-within:ring-2 focus-within:ring-slate-700">
@@ -63,9 +65,9 @@ export function SearchBox({ autoFocus = false }: { autoFocus?: boolean }) {
           className="h-full min-w-0 flex-1 bg-transparent text-lg outline-none"
           onChange={(e) => setText(e.target.value)}
         />
-        {state.status === 'loading' && <Loader2 className="size-5 animate-spin text-muted-foreground" aria-label="Searching" />}
+        {shown.status === 'loading' && <Loader2 className="size-5 animate-spin text-muted-foreground" aria-label="Searching" />}
       </div>
-      <Suggestions state={state} />
+      <Suggestions state={shown} />
     </div>
   )
 }

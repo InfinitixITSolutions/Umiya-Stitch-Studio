@@ -21,7 +21,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 it('debounces and shows rows', async () => {
   const user = userEvent.setup()
-  const fetchMock = vi.fn((_url: string, _init?: RequestInit) => respond([maitray]))
+  const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() => respond([maitray]))
   vi.stubGlobal('fetch', fetchMock)
   render(<SearchBox />)
   await user.type(screen.getByPlaceholderText('Search mobile, name or slip no.'), 'mai')
@@ -69,10 +69,21 @@ it('offers to add a new customer when no name matches', async () => {
 
 it('does not search for an empty box', async () => {
   const user = userEvent.setup()
-  const fetchMock = vi.fn((_url: string, _init?: RequestInit) => respond([]))
+  const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() => respond([]))
   vi.stubGlobal('fetch', fetchMock)
   render(<SearchBox />)
   await user.type(screen.getByPlaceholderText('Search mobile, name or slip no.'), '   ')
   await new Promise((r) => setTimeout(r, 300))
   expect(fetchMock).not.toHaveBeenCalled()
+})
+
+it('clearing the box hides the previous results', async () => {
+  const user = userEvent.setup()
+  vi.stubGlobal('fetch', vi.fn(() => respond([maitray])))
+  render(<SearchBox />)
+  const box = screen.getByPlaceholderText('Search mobile, name or slip no.')
+  await user.type(box, 'mai')
+  await screen.findByRole('link', { name: /Maitray Upadhyay/ })
+  await user.clear(box)
+  expect(screen.queryByRole('link', { name: /Maitray Upadhyay/ })).not.toBeInTheDocument()
 })

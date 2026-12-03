@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import { rupeesToPaise } from '@/lib/money'
 
 type Props = {
@@ -15,10 +15,11 @@ const toText = (paise: number | null) => (paise == null ? '' : String(paise / 10
 export function MoneyInput({ label, valuePaise, onChange, placeholder = '0' }: Props) {
   const id = useId()
   const [text, setText] = useState(toText(valuePaise))
-  const prevProp = useRef(valuePaise)
-  if (prevProp.current !== valuePaise) {
-    // parent changed the value (e.g. prefilled remaining amount)
-    prevProp.current = valuePaise
+  // Parent changed the value (e.g. prefilled remaining amount): adjust the text
+  // during render, React's pattern for state derived from a changing prop.
+  const [prevProp, setPrevProp] = useState(valuePaise)
+  if (prevProp !== valuePaise) {
+    setPrevProp(valuePaise)
     if (rupeesToPaise(text) !== valuePaise) setText(toText(valuePaise))
   }
 
