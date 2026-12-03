@@ -27,7 +27,7 @@ export function MoneyInput({ label, valuePaise, onChange, placeholder = '0' }: P
       <label htmlFor={id} className="text-base font-medium">
         {label}
       </label>
-      <div className="flex h-12 items-center rounded-lg border bg-background px-3 focus-within:ring-2 focus-within:ring-primary">
+      <div className="flex h-12 items-center rounded-lg border bg-background px-3 focus-within:ring-2 focus-within:ring-slate-700">
         <span className="mr-1 text-lg text-muted-foreground">₹</span>
         <input
           id={id}

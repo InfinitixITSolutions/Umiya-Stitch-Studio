@@ -46,7 +46,8 @@ export function MeasureInput({ label, value, onChange, error, enterKeyHint = 'ne
           autoComplete="off"
           aria-invalid={message ? true : undefined}
           className={cn(
-            'h-12 min-w-0 flex-1 rounded-lg border bg-background px-3 text-lg tabular-nums outline-none focus:ring-2 focus:ring-primary',
+            // focus = dark grey-blue; red is reserved for errors
+            'h-12 min-w-0 flex-1 rounded-lg border bg-background px-3 text-lg tabular-nums outline-none focus:ring-2 focus:ring-slate-700',
             message && 'border-destructive',
           )}
           onChange={(e) => {

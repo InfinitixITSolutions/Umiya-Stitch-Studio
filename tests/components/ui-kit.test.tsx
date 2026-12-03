@@ -27,6 +27,28 @@ it('MeasureInput shows no error for a blank field', async () => {
   expect(screen.queryByText('Use a whole number with ¼, ½ or ¾')).not.toBeInTheDocument()
 })
 
+it('MeasureInput focus ring is dark grey-blue; red border only on error', async () => {
+  const user = userEvent.setup()
+  const { rerender } = render(<MeasureInput label="Shoulder" value="18" onChange={() => {}} />)
+  const input = screen.getByLabelText('Shoulder')
+  expect(input).toHaveClass('focus:ring-slate-700')
+  expect(input.className).not.toMatch(/ring-primary|border-primary/)
+  await user.click(input)
+  expect(input).not.toHaveClass('border-destructive')
+
+  rerender(<MeasureInput label="Shoulder" value="39.3" onChange={() => {}} />)
+  await user.click(input)
+  await user.tab()
+  expect(input).toHaveClass('border-destructive')
+})
+
+it('MoneyInput focus ring is dark grey-blue, not red', () => {
+  render(<MoneyInput label="Rate" valuePaise={80000} onChange={() => {}} />)
+  const box = screen.getByLabelText('Rate').parentElement!
+  expect(box).toHaveClass('focus-within:ring-slate-700')
+  expect(box.className).not.toMatch(/ring-primary/)
+})
+
 it('MoneyInput reports paise', async () => {
   const user = userEvent.setup()
   const onChange = vi.fn()
