@@ -7,6 +7,8 @@ import { cn } from '@/lib/utils'
 
 export function BottomNav() {
   const path = usePathname()
+  // The order form has its own bottom bar (total, Back, Next/Save).
+  if (path === '/orders/new' || /^\/orders\/[^/]+\/edit$/.test(path)) return null
   const item = (href: string, label: string, Icon: typeof Home) => {
     const active = href === '/' ? path === '/' : path.startsWith(href)
     return (
