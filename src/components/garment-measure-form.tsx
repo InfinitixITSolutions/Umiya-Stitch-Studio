@@ -100,7 +100,7 @@ export function GarmentMeasureForm({ fields, initial, onSubmit, onChange, pendin
           <div key={f.id} className="space-y-2">
             <p className="text-base font-medium">{f.label}</p>
             <div className="flex flex-wrap gap-2">
-              {(f.choices ?? []).map((choice) => {
+              {choiceChips(f.choices, texts[f.id]).map(({ choice, old }) => {
                 const selected = texts[f.id] === choice
                 return (
                   <button
@@ -113,7 +113,7 @@ export function GarmentMeasureForm({ fields, initial, onSubmit, onChange, pendin
                     )}
                     onClick={() => update(f.id, selected ? '' : choice)}
                   >
-                    {choice}
+                    {old ? `${choice} (old)` : choice}
                   </button>
                 )
               })}
@@ -128,4 +128,11 @@ export function GarmentMeasureForm({ fields, initial, onSubmit, onChange, pendin
       )}
     </form>
   )
+}
+
+/** The field's options, plus the saved value if Settings has since removed it, so it stays visible and clearable. */
+function choiceChips(choices: string[] | null, current: string | undefined) {
+  const chips = (choices ?? []).map((choice) => ({ choice, old: false }))
+  if (current && !(choices ?? []).includes(current)) chips.push({ choice: current, old: true })
+  return chips
 }
