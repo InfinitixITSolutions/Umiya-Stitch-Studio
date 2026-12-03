@@ -127,7 +127,7 @@ export function ItemsStep({ people, garments, items, personId, onPersonChange, o
                   </button>
                 </div>
               </div>
-              <div className="flex-1">
+              <div className="min-w-0 flex-1">
                 <MoneyInput
                   label="Rate"
                   valuePaise={item.ratePaise || null}
