@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 
+// Return `date` columns as "YYYY-MM-DD" strings (as Supabase JS does), not JS Dates.
+pg.types.setTypeParser(pg.types.builtins.DATE, (value: string) => value)
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Q = <R = any>(sql: string, params?: unknown[]) => Promise<R[]>
 
