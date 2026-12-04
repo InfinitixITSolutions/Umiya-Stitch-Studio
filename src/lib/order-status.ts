@@ -16,3 +16,14 @@ export const STATUS_TONE: Record<OrderStatus, string> = {
   delivered: 'bg-muted text-muted-foreground',
   cancelled: 'bg-muted text-muted-foreground',
 }
+
+export const ORDER_STATUSES = ['booked', 'ready', 'delivered', 'cancelled'] as const satisfies readonly OrderStatus[]
+
+/** The steps an order moves through on the order page. Cancelled is off to the side. */
+export const STATUS_STEPS = ['booked', 'ready', 'delivered'] as const satisfies readonly OrderStatus[]
+export type StatusStep = (typeof STATUS_STEPS)[number]
+
+/** Delivered and cancelled orders cannot be edited. */
+export function isLocked(status: OrderStatus): boolean {
+  return status === 'delivered' || status === 'cancelled'
+}

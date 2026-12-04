@@ -13,7 +13,7 @@ import {
   type DraftItem,
   type OrderDraft,
 } from '@/lib/order-draft'
-import { computeTotals, orderInputSchema, type OrderInput, type OrderItemInput } from '@/lib/order-schema'
+import { computeTotals, orderInputSchema, paymentInputSchema, type OrderInput, type OrderItemInput } from '@/lib/order-schema'
 
 const ACCOUNT = 'a0000000-0000-4000-8000-000000000001'
 const OTHER_ACCOUNT = 'a0000000-0000-4000-8000-000000000002'
@@ -220,5 +220,29 @@ describe('buildOrderInput', () => {
       keepHiddenValues: false,
     })
     expect(input.items[0].values).toBeNull()
+  })
+})
+
+describe('paymentInputSchema', () => {
+  const today = '2026-12-04'
+  const payment = { amountPaise: 50000, method: 'upi', paidOn: today, note: ' paid by his brother ' }
+
+  it('accepts a payment made today or earlier, trimming the note', () => {
+    expect(paymentInputSchema(today).parse(payment)).toEqual({ ...payment, note: 'paid by his brother' })
+    expect(paymentInputSchema(today).safeParse({ ...payment, paidOn: '2026-11-30' }).success).toBe(true)
+  })
+
+  it.each([
+    ['no amount', { amountPaise: null }, 'amountPaise', 'Enter the amount paid'],
+    ['a zero amount', { amountPaise: 0 }, 'amountPaise', 'Enter the amount paid'],
+    ['a date after today', { paidOn: '2026-12-05' }, 'paidOn', "The date can't be in the future"],
+    ['no date', { paidOn: '' }, 'paidOn', 'Choose the date it was paid'],
+    ['an unknown method', { method: 'card' }, 'method', undefined],
+  ])('rejects %s', (_name, change, path, message) => {
+    const result = paymentInputSchema(today).safeParse({ ...payment, ...change })
+    expect(result.success).toBe(false)
+    const issue = result.error?.issues.find((candidate) => candidate.path[0] === path)
+    expect(issue).toBeDefined()
+    if (message) expect(issue?.message).toBe(message)
   })
 })

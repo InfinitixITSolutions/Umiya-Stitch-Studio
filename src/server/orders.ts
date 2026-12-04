@@ -1,5 +1,6 @@
 import 'server-only'
 import { parseSnapshot, type Snapshot } from '@/lib/measurement-values'
+import type { PaymentMethod } from '@/lib/order-schema'
 import type { OrderStatus } from '@/lib/order-status'
 import { isUuid } from '@/server/customers'
 import type { DB } from '@/server/supabase'
@@ -51,6 +52,16 @@ export type OrderItemDetail = {
   snapshot: Snapshot | null
 }
 
+export type OrderPayment = {
+  id: string
+  amountPaise: number
+  method: PaymentMethod
+  /** The shop day it was paid, "YYYY-MM-DD". */
+  paidOn: string
+  /** "Advance" for the payment taken when the order was booked. */
+  note: string
+}
+
 export type OrderDetail = {
   orderId: string
   slipNo: number
@@ -67,16 +78,18 @@ export type OrderDetail = {
   paidPaise: number
   balancePaise: number
   items: OrderItemDetail[]
+  /** Oldest first, the way they were paid. */
+  payments: OrderPayment[]
 }
 
-/** One order with its items (in slip order) and totals, or null when there is no such order. */
+/** One order with its items (in slip order), payments and totals, or null when there is no such order. */
 export async function getOrder(db: DB, orderId: string): Promise<OrderDetail | null> {
   if (!isUuid(orderId)) return null
   const [orderResult, totalsResult] = await Promise.all([
     db
       .from('orders')
       .select(
-        'id, slip_no, status, account_id, booking_date, delivery_date, adjustment_paise, notes, updated_at, accounts(mobile), order_items(id, person_id, garment_type_id, item_name, qty, rate_paise, measurements, notes, delivered_at, sort_order, people(name))',
+        'id, slip_no, status, account_id, booking_date, delivery_date, adjustment_paise, notes, updated_at, accounts(mobile), order_items(id, person_id, garment_type_id, item_name, qty, rate_paise, measurements, notes, delivered_at, sort_order, people(name)), payments(id, amount_paise, method, paid_on, note, created_at)',
       )
       .eq('id', orderId)
       .maybeSingle(),
@@ -117,10 +130,14 @@ export async function getOrder(db: DB, orderId: string): Promise<OrderDetail | n
         deliveredAt: item.delivered_at,
         snapshot: parseSnapshot(item.measurements),
       })),
+    payments: [...row.payments]
+      .sort((a, b) => a.paid_on.localeCompare(b.paid_on) || a.created_at.localeCompare(b.created_at))
+      .map((payment) => ({
+        id: payment.id,
+        amountPaise: payment.amount_paise,
+        method: payment.method,
+        paidOn: payment.paid_on,
+        note: payment.note,
+      })),
   }
-}
-
-/** Delivered and cancelled orders cannot be edited. */
-export function isLocked(status: OrderStatus): boolean {
-  return status === 'delivered' || status === 'cancelled'
 }

@@ -9,9 +9,10 @@ import { todayIso } from '@/lib/dates'
 import { snapshotValues, type StoredValues } from '@/lib/measurement-values'
 import { formatMobile } from '@/lib/mobile'
 import { groupKey } from '@/lib/order-draft'
+import { isLocked } from '@/lib/order-status'
 import { getCustomer, getMeasurementBaselines } from '@/server/customers'
 import { listGarments } from '@/server/garments'
-import { getOrder, isLocked } from '@/server/orders'
+import { getOrder } from '@/server/orders'
 import { createClient } from '@/server/supabase'
 
 export const metadata: Metadata = { title: 'Edit order · Umiya Stitch Studio' }

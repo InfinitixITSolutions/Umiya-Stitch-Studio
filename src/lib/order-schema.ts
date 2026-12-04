@@ -108,8 +108,33 @@ export type OrderItemInput = z.infer<typeof orderItemSchema>
 export type OrderInput = z.infer<typeof orderInputSchema>
 export type OrderEditInput = z.infer<typeof orderEditSchema>
 
+/** What the Add payment sheet says next to a field. */
+export const PAYMENT_MESSAGES = {
+  amount: 'Enter the amount paid',
+  tooLarge: 'This amount is too large. Check it.',
+  date: 'Choose the date it was paid',
+  futureDate: "The date can't be in the future",
+  note: 'Keep the note under 200 letters',
+} as const
+
+/** A payment taken on the order page. `today` is the shop's date: a payment can't be dated after it. */
+export function paymentInputSchema(today: string) {
+  return z.object({
+    amountPaise: z
+      .number({ error: PAYMENT_MESSAGES.amount })
+      .int(PAYMENT_MESSAGES.amount)
+      .min(1, PAYMENT_MESSAGES.amount)
+      .max(MAX_AMOUNT_PAISE, PAYMENT_MESSAGES.tooLarge),
+    method: z.enum(PAYMENT_METHODS),
+    paidOn: z.iso.date({ error: PAYMENT_MESSAGES.date }).refine((date) => date <= today, PAYMENT_MESSAGES.futureDate),
+    note: z.string().trim().max(200, PAYMENT_MESSAGES.note),
+  })
+}
+
+export type PaymentInput = z.infer<ReturnType<typeof paymentInputSchema>>
+
 /**
- * Why a save failed, as the order actions report it (ActionFailure.error), and what the form says.
+ * Why a save failed, as the order actions report it (ActionFailure.error), and what the screen says.
  * Anything else, a dropped connection included, is the plain "Not saved" message.
  */
 const SAVE_ERROR_MESSAGES = new Map<string, string>([
@@ -121,6 +146,11 @@ const SAVE_ERROR_MESSAGES = new Map<string, string>([
   ['unknown_garment', 'A garment on this order is no longer in use. Remove it, then save.'],
   ['unknown_field', 'Measurement fields changed in Settings. Reload the page, check the measurements, then save.'],
   ['item_not_in_order', 'This order was changed on another phone. Reload the page, then edit again.'],
+  // The order page reloads itself after these, so it already shows what changed.
+  ['bad_status_change', 'This order was changed on another phone. Check it and try again.'],
+  ['item_not_found', 'This piece is no longer on the order.'],
+  ['order_cancelled', "This order is cancelled, so payments can't be added."],
+  ['payment_not_found', 'This payment was already deleted.'],
 ])
 
 export function saveErrorMessage(code: string): string {

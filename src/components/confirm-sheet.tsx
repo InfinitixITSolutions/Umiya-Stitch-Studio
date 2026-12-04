@@ -19,6 +19,8 @@ type Props = {
   title: string
   message: ReactNode
   confirmLabel: string
+  /** The button that closes the sheet without acting. Name it when "Cancel" could be misread, e.g. "Keep order". */
+  cancelLabel?: string
   /** Red confirm button, for deleting or cancelling. */
   destructive?: boolean
   /** While the action runs the sheet stays open and the buttons are disabled. */
@@ -33,6 +35,7 @@ export function ConfirmSheet({
   title,
   message,
   confirmLabel,
+  cancelLabel = 'Cancel',
   destructive = false,
   pending = false,
   onConfirm,
@@ -67,7 +70,7 @@ export function ConfirmSheet({
             </SubmitButton>
             <DrawerClose asChild>
               <Button type="button" variant="outline" size="lg" disabled={pending}>
-                Cancel
+                {cancelLabel}
               </Button>
             </DrawerClose>
           </DrawerFooter>

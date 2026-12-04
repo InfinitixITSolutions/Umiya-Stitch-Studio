@@ -24,7 +24,6 @@ export function fieldErrorsOf(issues: readonly { path: readonly PropertyKey[]; m
   return fieldErrors
 }
 
-/** Shown when a save did not reach the server or the server failed. */
 /** Zod issues → the first message for each full path, such as "items.0.ratePaise". */
 export function fieldErrorsByPath(issues: readonly { path: readonly PropertyKey[]; message: string }[]): Record<string, string> {
   const errors: Record<string, string> = {}
@@ -35,6 +34,7 @@ export function fieldErrorsByPath(issues: readonly { path: readonly PropertyKey[
   return errors
 }
 
+/** Shown when a save did not reach the server or the server failed. */
 export const NOT_SAVED_MESSAGE = 'Not saved. Check internet and try again.'
 
 /** Shown when the session ended while a form was open; what was typed stays on screen. */

@@ -1,25 +1,33 @@
+import { ChevronDownIcon, RulerIcon } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { BalanceBadge } from '@/components/balance-badge'
 import { PageHeader } from '@/components/page-header'
-import { StatusChip } from '@/components/status-chip'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { deliveryTone, formatDay, todayIso } from '@/lib/dates'
-import { summarizeSnapshot } from '@/lib/measurement-values'
+import { deliveryTone, formatDay, relativeDay, shopDateOf, todayIso } from '@/lib/dates'
+import { displayValue, summarizeSnapshot, type Snapshot } from '@/lib/measurement-values'
 import { formatMobile } from '@/lib/mobile'
 import { formatRupees } from '@/lib/money'
+import { isLocked } from '@/lib/order-status'
 import { cn } from '@/lib/utils'
-import { getOrder, isLocked, type OrderDetail } from '@/server/orders'
+import { getOrder, type OrderDetail, type OrderItemDetail } from '@/server/orders'
 import { createClient } from '@/server/supabase'
+import { DeliveredSwitch } from './delivered-switch'
+import { OrderBar } from './order-bar'
+import { OrderMenu } from './order-menu'
+import { PaymentList } from './payment-list'
+import { StatusStepper } from './status-stepper'
 
 export const metadata: Metadata = { title: 'Order · Umiya Stitch Studio' }
 
 type Props = PageProps<'/orders/[orderId]'>
 
-/** One order (slip): who it is for, dates, what is being made with its measurements, and what is due. */
+/**
+ * One order (slip): who it is for, its status, dates and what is due, the pieces with their
+ * measurements, and the payments. Status, deliveries and payments are changed right here.
+ */
 export default function OrderPage({ params }: Props) {
   return (
     <Suspense fallback={<OrderSkeleton />}>
@@ -38,14 +46,21 @@ async function Order({ params }: Pick<Props, 'params'>) {
 
   const today = todayIso()
   const people = uniquePeople(order)
-  const showPeople = people.length > 1
-  const open = !isLocked(order.status)
+  const severalPeople = people.length > 1
+  const cancelled = order.status === 'cancelled'
+  const editable = !isLocked(order.status)
+  const tone = TONE_CLASS[deliveryTone(order.deliveryDate, today)]
 
   return (
     <>
-      <PageHeader title={`Slip #${order.slipNo}`} subtitle={formatMobile(order.mobile)} backHref={`/customers/${order.accountId}`} />
+      <PageHeader
+        title={`Slip #${order.slipNo}`}
+        subtitle={formatMobile(order.mobile)}
+        backHref={`/customers/${order.accountId}`}
+        action={editable && <OrderMenu orderId={order.orderId} slipNo={order.slipNo} paidPaise={order.paidPaise} />}
+      />
       <main className="grid gap-5 px-4 py-4">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
           {people.map((person) => (
             <Link
               key={person.id}
@@ -55,62 +70,63 @@ async function Order({ params }: Pick<Props, 'params'>) {
               {person.name}
             </Link>
           ))}
-          <StatusChip status={order.status} />
         </div>
 
-        <dl className="grid grid-cols-2 gap-3 rounded-xl border bg-card p-4">
-          <div>
+        {order.status === 'cancelled' ? (
+          <p className="rounded-xl border border-dashed px-4 py-3 text-center font-medium text-muted-foreground">
+            This order was cancelled
+          </p>
+        ) : (
+          <StatusStepper
+            orderId={order.orderId}
+            slipNo={order.slipNo}
+            status={order.status}
+            duePaise={Math.max(order.balancePaise, 0)}
+            deliveredOn={deliveredDay(order)}
+          />
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <dl className="grid content-start gap-0.5 rounded-xl border bg-card px-4 py-3">
             <dt className="text-sm text-muted-foreground">Booked</dt>
             <dd className="font-semibold">{formatDay(order.bookingDate)}</dd>
-          </div>
-          <div>
+          </dl>
+          <dl className="grid content-start gap-0.5 rounded-xl border bg-card px-4 py-3">
             <dt className="text-sm text-muted-foreground">Delivery</dt>
-            <dd className={cn('font-semibold', open && TONE_CLASS[deliveryTone(order.deliveryDate, today)])}>
-              {formatDay(order.deliveryDate)}
-            </dd>
-          </div>
-        </dl>
+            <dd className={cn('font-semibold', editable && tone)}>{formatDay(order.deliveryDate)}</dd>
+            {editable && <dd className={cn('text-sm', tone || 'text-muted-foreground')}>{relativeDay(order.deliveryDate, today)}</dd>}
+          </dl>
+        </div>
 
-        <section aria-label="Amount" className="grid gap-2 rounded-xl border bg-card p-4">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground">{`Total ${formatRupees(order.totalPaise)} · Paid ${formatRupees(order.paidPaise)}`}</p>
-            {order.status !== 'cancelled' && (
-              <BalanceBadge totalPaise={order.totalPaise} paidPaise={order.paidPaise} className="h-9 px-3 text-base" />
+        <section aria-label="Amount" className="flex items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
+          <div className="grid min-w-0 gap-0.5">
+            <p className="font-semibold tabular-nums">{`Total ${formatRupees(order.totalPaise)}`}</p>
+            <p className="text-sm text-muted-foreground tabular-nums">{`Paid ${formatRupees(order.paidPaise)}`}</p>
+            {order.adjustmentPaise !== 0 && (
+              <p className="text-sm text-muted-foreground">
+                {order.adjustmentPaise < 0
+                  ? `After a discount of ${formatRupees(-order.adjustmentPaise)}`
+                  : `With an extra ${formatRupees(order.adjustmentPaise)}`}
+              </p>
             )}
           </div>
-          {order.adjustmentPaise !== 0 && (
-            <p className="text-sm text-muted-foreground">
-              {order.adjustmentPaise < 0
-                ? `Includes a discount of ${formatRupees(-order.adjustmentPaise)}`
-                : `Includes an extra ${formatRupees(order.adjustmentPaise)}`}
-            </p>
-          )}
+          {!cancelled && <BalanceBadge totalPaise={order.totalPaise} paidPaise={order.paidPaise} className="h-11 px-4 text-lg" />}
         </section>
 
         <section aria-label="Items" className="grid gap-2">
           <h2 className="px-1 text-base font-semibold">Items</h2>
-          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-            {order.items.map((item) => {
-              const measurements = item.snapshot ? summarizeSnapshot(item.snapshot) : ''
-              return (
-                <li key={item.id} className="grid gap-1 px-4 py-3">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <p className="min-w-0 font-semibold">
-                      {item.name}
-                      {item.qty > 1 && <span className="tabular-nums">{` ×${item.qty}`}</span>}
-                      {showPeople && <span className="font-normal text-muted-foreground">{` · ${item.personName}`}</span>}
-                    </p>
-                    <p className="shrink-0 tabular-nums">{formatRupees(item.qty * item.ratePaise)}</p>
-                  </div>
-                  {item.qty > 1 && (
-                    <p className="text-sm text-muted-foreground tabular-nums">{`${item.qty} × ${formatRupees(item.ratePaise)}`}</p>
-                  )}
-                  {measurements && <p className="text-sm">{measurements}</p>}
-                  {item.garmentTypeId && !measurements && <p className="text-sm text-muted-foreground">No measurements on this piece</p>}
-                </li>
-              )
-            })}
+          <ul className="grid gap-3">
+            {order.items.map((item) => (
+              <li key={item.id}>
+                <ItemCard item={item} showPerson={severalPeople} canDeliver={!cancelled} />
+              </li>
+            ))}
           </ul>
+        </section>
+
+        <section aria-label="Payments" className="grid gap-2">
+          <h2 className="px-1 text-base font-semibold">Payments</h2>
+          <PaymentList payments={order.payments} />
         </section>
 
         {order.notes && (
@@ -121,14 +137,63 @@ async function Order({ params }: Pick<Props, 'params'>) {
         )}
       </main>
 
-      {open && (
-        <div className="sticky bottom-0 mt-auto border-t bg-background/95 px-4 pt-3 pb-safe backdrop-blur">
-          <Button asChild variant="outline" size="lg" className="w-full">
-            <Link href={`/orders/${order.orderId}/edit`}>Edit</Link>
-          </Button>
-        </div>
-      )}
+      {!cancelled && <OrderBar orderId={order.orderId} duePaise={Math.max(order.balancePaise, 0)} canEdit={editable} />}
     </>
+  )
+}
+
+/** One piece (or line) of the order: what it is, its price, its measurements, and whether it has gone. */
+function ItemCard({ item, showPerson, canDeliver }: { item: OrderItemDetail; showPerson: boolean; canDeliver: boolean }) {
+  const details = [showPerson && item.personName, item.qty > 1 && `${item.qty} × ${formatRupees(item.ratePaise)}`].filter(Boolean)
+  const hasMeasurements = item.snapshot !== null && summarizeSnapshot(item.snapshot) !== ''
+
+  return (
+    <div
+      role="group"
+      aria-label={showPerson ? `${item.name} for ${item.personName}` : item.name}
+      className="grid gap-2 rounded-xl border bg-card px-4 pt-3 pb-1"
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="min-w-0 text-lg font-semibold">
+          {item.name}
+          {item.qty > 1 && <span className="tabular-nums">{` ×${item.qty}`}</span>}
+        </p>
+        <p className="shrink-0 font-semibold tabular-nums">{formatRupees(item.qty * item.ratePaise)}</p>
+      </div>
+      {details.length > 0 && <p className="-mt-1 text-sm text-muted-foreground tabular-nums">{details.join(' · ')}</p>}
+      {item.notes && <p className="text-sm">{item.notes}</p>}
+      {item.snapshot && hasMeasurements && <Measurements snapshot={item.snapshot} />}
+      {item.garmentTypeId && !hasMeasurements && <p className="text-sm text-muted-foreground">No measurements on this piece</p>}
+      {canDeliver ? <DeliveredSwitch itemId={item.id} deliveredAt={item.deliveredAt} /> : <div className="h-2" />}
+    </div>
+  )
+}
+
+/** The measurements saved with a piece: one line when closed, big values when opened for cutting. */
+function Measurements({ snapshot }: { snapshot: Snapshot }) {
+  const fields = snapshot.fields.flatMap((field) => {
+    const shown = displayValue(field.type, field.value)
+    return shown ? [{ id: field.id, label: field.label, shown }] : []
+  })
+
+  return (
+    <details className="group rounded-lg bg-muted/60">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm [&::-webkit-details-marker]:hidden">
+        <RulerIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        {/* line-clamp, not truncate: text that cannot wrap would widen the page past the screen. */}
+        <span className="line-clamp-1 min-w-0 flex-1 break-all group-open:hidden">{summarizeSnapshot(snapshot)}</span>
+        <span className="hidden flex-1 font-medium group-open:inline">Measurements</span>
+        <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+      </summary>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 px-3 pt-1 pb-3">
+        {fields.map((field) => (
+          <div key={field.id} className="min-w-0">
+            <dt className="text-sm break-words text-muted-foreground">{field.label}</dt>
+            <dd className="text-xl font-semibold break-words tabular-nums">{field.shown}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   )
 }
 
@@ -138,13 +203,27 @@ function uniquePeople(order: OrderDetail): { id: string; name: string }[] {
   return [...seen].map(([id, name]) => ({ id, name }))
 }
 
+/** The shop day the last piece went, for a delivered order. */
+function deliveredDay(order: OrderDetail): string | null {
+  if (order.status !== 'delivered') return null
+  let last: string | null = null
+  for (const item of order.items) {
+    if (item.deliveredAt && (!last || Date.parse(item.deliveredAt) > Date.parse(last))) last = item.deliveredAt
+  }
+  return last ? shopDateOf(last) : null
+}
+
 function OrderSkeleton() {
   return (
     <div aria-hidden className="grid gap-5">
       <Skeleton className="h-14 w-full rounded-none" />
-      <div className="grid gap-3 px-4">
-        <Skeleton className="h-7 w-48" />
-        <Skeleton className="h-20 w-full rounded-xl" />
+      <div className="grid gap-4 px-4">
+        <Skeleton className="h-7 w-40" />
+        <Skeleton className="h-16 w-full rounded-2xl" />
+        <div className="grid grid-cols-2 gap-3">
+          <Skeleton className="h-16 rounded-xl" />
+          <Skeleton className="h-16 rounded-xl" />
+        </div>
         <Skeleton className="h-16 w-full rounded-xl" />
         <Skeleton className="h-40 w-full rounded-xl" />
       </div>

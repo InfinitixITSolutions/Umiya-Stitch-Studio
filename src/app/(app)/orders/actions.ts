@@ -3,16 +3,24 @@
 import { refresh } from 'next/cache'
 import { z } from 'zod'
 import { fail, fieldErrorsByPath, ok, type ActionFailure, type ActionResult } from '@/lib/action-result'
+import { todayIso } from '@/lib/dates'
 import {
   ORDER_MESSAGES,
   orderEditSchema,
   orderInputSchema,
+  PAYMENT_MESSAGES,
+  paymentInputSchema,
   type OrderEditInput,
   type OrderInput,
   type OrderItemInput,
+  type PaymentInput,
 } from '@/lib/order-schema'
+import { ORDER_STATUSES, type OrderStatus } from '@/lib/order-status'
 import { createClient, getUserId } from '@/server/supabase'
 import type { Json } from '@/types/database'
+
+const uuid = z.guid()
+const statusSchema = z.enum(ORDER_STATUSES)
 
 /** Database errors that point at a field of the form. */
 const FIELD_ERRORS = new Map<string, Record<string, string>>([
@@ -88,7 +96,7 @@ export async function createOrderAction(input: OrderInput): Promise<ActionResult
 
 /** Saves changes to an open order. Delivered and cancelled orders are locked. */
 export async function updateOrderAction(orderId: string, input: OrderEditInput): Promise<ActionResult<null>> {
-  if (!z.guid().safeParse(orderId).success) return fail('order_not_found')
+  if (!uuid.safeParse(orderId).success) return fail('order_not_found')
   const parsed = orderEditSchema.safeParse(input)
   if (!parsed.success) return fail('check_fields', fieldErrorsByPath(parsed.error.issues))
   const changes = parsed.data
@@ -105,6 +113,93 @@ export async function updateOrderAction(orderId: string, input: OrderEditInput):
     p_items: rpcItems(changes.items),
   })
   if (error) return orderFailure('update_order', error)
+
+  refresh()
+  return ok(null)
+}
+
+/**
+ * Errors that mean the order page is out of date, because the order changed on another phone.
+ * The page is reloaded with the failure, so it shows what changed.
+ */
+const STALE = new Set(['order_not_found', 'order_locked', 'bad_status_change', 'item_not_found', 'order_cancelled', 'payment_not_found'])
+
+function orderPageFailure(rpc: string, error: { message: string }): ActionFailure {
+  if (STALE.has(error.message)) {
+    refresh()
+    return fail(error.message)
+  }
+  console.error(`${rpc} failed:`, error.message)
+  return fail('failed')
+}
+
+/**
+ * Moves an order along Booked → Ready → Delivered, one step back, or to Cancelled.
+ * Delivering marks every piece delivered; undoing a delivery clears them.
+ */
+export async function setStatusAction(orderId: string, status: OrderStatus): Promise<ActionResult<null>> {
+  if (!uuid.safeParse(orderId).success) return fail('order_not_found')
+  const parsed = statusSchema.safeParse(status)
+  if (!parsed.success) return fail('bad_status_change')
+
+  const db = await createClient()
+  if (!(await getUserId(db))) return fail('logged_out')
+
+  const { error } = await db.rpc('set_order_status', { p_order_id: orderId, p_status: parsed.data })
+  if (error) return orderPageFailure('set_order_status', error)
+
+  refresh()
+  return ok(null)
+}
+
+/** One piece handed over, or not after all. Delivering the last piece delivers the order. */
+export async function markItemDeliveredAction(itemId: string, delivered: boolean): Promise<ActionResult<null>> {
+  if (!uuid.safeParse(itemId).success) return fail('item_not_found')
+  if (typeof delivered !== 'boolean') return fail('failed')
+
+  const db = await createClient()
+  if (!(await getUserId(db))) return fail('logged_out')
+
+  const { error } = await db.rpc('mark_item_delivered', { p_item_id: itemId, p_delivered: delivered })
+  if (error) return orderPageFailure('mark_item_delivered', error)
+
+  refresh()
+  return ok(null)
+}
+
+/** A payment after booking. More than what is due is allowed: the order then shows "Refund due". */
+export async function addPaymentAction(orderId: string, input: PaymentInput): Promise<ActionResult<null>> {
+  if (!uuid.safeParse(orderId).success) return fail('order_not_found')
+  const parsed = paymentInputSchema(todayIso()).safeParse(input)
+  if (!parsed.success) return fail('check_fields', fieldErrorsByPath(parsed.error.issues))
+  const payment = parsed.data
+
+  const db = await createClient()
+  if (!(await getUserId(db))) return fail('logged_out')
+
+  const { error } = await db.rpc('add_payment', {
+    p_order_id: orderId,
+    p_amount_paise: payment.amountPaise,
+    p_method: payment.method,
+    p_paid_on: payment.paidOn,
+    p_note: payment.note,
+  })
+  if (error?.message === 'bad_amount') return fail('check_fields', { amountPaise: PAYMENT_MESSAGES.amount })
+  if (error) return orderPageFailure('add_payment', error)
+
+  refresh()
+  return ok(null)
+}
+
+/** Deletes a payment. The database keeps a copy, with who deleted it and when. */
+export async function deletePaymentAction(paymentId: string): Promise<ActionResult<null>> {
+  if (!uuid.safeParse(paymentId).success) return fail('payment_not_found')
+
+  const db = await createClient()
+  if (!(await getUserId(db))) return fail('logged_out')
+
+  const { error } = await db.rpc('delete_payment', { p_payment_id: paymentId })
+  if (error) return orderPageFailure('delete_payment', error)
 
   refresh()
   return ok(null)
