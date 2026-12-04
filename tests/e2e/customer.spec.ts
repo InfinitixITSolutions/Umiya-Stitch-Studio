@@ -10,8 +10,8 @@ test('add a customer from search, then find them by 4 digits and by name', async
   await page.getByRole('link', { name: `Add new customer with ${formatted}` }).click()
 
   await expect(page).toHaveURL(new RegExp(`/customers/new\\?mobile=${mobile}`))
-  await expect(page.getByLabel('Mobile', { exact: true })).toHaveValue(formatted)
-  await page.getByLabel('Name', { exact: true }).fill(name)
+  await expect(page.getByRole('textbox', { name: 'Mobile', exact: true })).toHaveValue(formatted)
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
   await page.getByRole('button', { name: 'Save customer' }).click()
 
   await expect(page).toHaveURL(/\/customers\/[0-9a-f-]{36}\?person=[0-9a-f-]{36}$/)
@@ -30,12 +30,12 @@ test('a mobile number that is already a customer opens that customer instead', a
   const { mobile, name } = randomCustomer('E2E Existing')
 
   await page.goto(`/customers/new?mobile=${mobile}`)
-  await page.getByLabel('Name', { exact: true }).fill(name)
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
   await page.getByRole('button', { name: 'Save customer' }).click()
   await expect(page.getByRole('heading', { name })).toBeVisible()
 
   await page.goto(`/customers/new?mobile=${mobile}`)
-  await page.getByLabel('Name', { exact: true }).fill('Someone Else')
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Someone Else')
   await page.getByRole('button', { name: 'Save customer' }).click()
   await expect(page.getByText(`This number already belongs to ${name}.`)).toBeVisible()
   await page.getByRole('link', { name: 'Open' }).click()

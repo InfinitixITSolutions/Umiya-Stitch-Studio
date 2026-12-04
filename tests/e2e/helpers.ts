@@ -1,8 +1,11 @@
 import { randomInt } from 'node:crypto'
+import { expect, type Page } from '@playwright/test'
 
 const digits = (count: number) => Array.from({ length: count }, () => randomInt(10)).join('')
 const letters = (count: number) =>
   Array.from({ length: count }, (_, i) => String.fromCharCode((i === 0 ? 65 : 97) + randomInt(26))).join('')
+
+export type TestCustomer = ReturnType<typeof randomCustomer>
 
 /**
  * A customer that no earlier run created: e2e data stays in the dev database.
@@ -18,4 +21,23 @@ export function randomCustomer(prefix: string) {
     nameToken,
     name: `${prefix} ${nameToken}`,
   }
+}
+
+// Inputs are found by role, not label: Next keeps recently visited pages in the page (hidden),
+// and only role queries skip hidden elements.
+
+/** Adds the customer through the New customer form and waits for their page. */
+export async function createCustomer(page: Page, customer: TestCustomer) {
+  await page.goto(`/customers/new?mobile=${customer.mobile}`)
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(customer.name)
+  await page.getByRole('button', { name: 'Save customer' }).click()
+  await expect(page.getByRole('heading', { name: customer.name })).toBeVisible()
+}
+
+/** On a customer page: adds a family member, who is then selected. */
+export async function addMember(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Add member' }).click()
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+  await page.getByRole('button', { name: 'Save member' }).click()
+  await expect(page.getByRole('heading', { name })).toBeVisible()
 }

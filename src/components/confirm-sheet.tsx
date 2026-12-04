@@ -12,7 +12,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer'
-import { useCloseOnHide } from '@/hooks/use-close-on-hide'
+import { useOnHide } from '@/hooks/use-on-hide'
 
 type Props = {
   open: boolean
@@ -38,7 +38,7 @@ export function ConfirmSheet({
   onConfirm,
   onOpenChange,
 }: Props) {
-  useCloseOnHide(() => {
+  useOnHide(() => {
     if (open) onOpenChange(false)
   })
 
