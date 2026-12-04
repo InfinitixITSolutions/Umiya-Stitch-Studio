@@ -1,0 +1,254 @@
+'use server'
+
+import { refresh } from 'next/cache'
+import { z } from 'zod'
+import {
+  fail,
+  fieldErrorsOf,
+  LOGGED_OUT_MESSAGE,
+  NOT_SAVED_MESSAGE,
+  ok,
+  type ActionFailure,
+  type ActionResult,
+} from '@/lib/action-result'
+import {
+  fieldInputSchema,
+  garmentNameSchema,
+  SETTINGS_MESSAGES,
+  shopSchema,
+  slipStartSchema,
+  type FieldInput,
+  type ShopInput,
+} from '@/lib/settings-schema'
+import { createClient, getUserId, type DB } from '@/server/supabase'
+
+const CHECK = 'Check the highlighted fields.'
+const uuid = z.guid()
+const idList = z.array(uuid).max(500)
+
+/** The signed-in user's client, or null when the session has ended. */
+async function signedIn(): Promise<DB | null> {
+  const db = await createClient()
+  return (await getUserId(db)) ? db : null
+}
+
+/** A unique index said no: a garment in use already has the name, or a field of the garment the label. */
+const isDuplicate = (error: { code?: string } | null) => error?.code === '23505'
+
+function notSaved(what: string, error: { message: string } | null): ActionFailure {
+  if (error) console.error(`${what} failed:`, error.message)
+  return fail(NOT_SAVED_MESSAGE)
+}
+
+/** The shop's name, address and phone, as the slip shows them. */
+export async function saveShopAction(input: ShopInput): Promise<ActionResult<null>> {
+  const parsed = shopSchema.safeParse(input)
+  if (!parsed.success) return fail(CHECK, fieldErrorsOf(parsed.error.issues))
+  const db = await signedIn()
+  if (!db) return fail(LOGGED_OUT_MESSAGE)
+
+  const { data, error } = await db
+    .from('shop_settings')
+    .update({ ...parsed.data, updated_at: new Date().toISOString() })
+    .eq('id', 1)
+    .select('id')
+  if (error || data.length === 0) return notSaved('save shop', error)
+  refresh()
+  return ok(null)
+}
+
+/** The number the next slip gets, e.g. to carry on from the paper slip book. It can only go up. */
+export async function setSlipStartAction(next: number): Promise<ActionResult<null>> {
+  const parsed = slipStartSchema.safeParse(next)
+  if (!parsed.success) return fail(CHECK, { next: SETTINGS_MESSAGES.slipStart })
+  const db = await signedIn()
+  if (!db) return fail(LOGGED_OUT_MESSAGE)
+
+  const { error } = await db.rpc('set_slip_start', { p_next: parsed.data })
+  if (error) {
+    if (error.message === 'slip_start_too_low') {
+      const last = error.details ? `the last slip #${error.details}` : 'the last slip number'
+      return fail(CHECK, { next: `Must be higher than ${last}` })
+    }
+    return notSaved('set_slip_start', error)
+  }
+  refresh()
+  return ok(null)
+}
+
+/** A new garment, last in the list. */
+export async function addGarmentAction(name: string): Promise<ActionResult<{ garmentId: string }>> {
+  const parsed = garmentNameSchema.safeParse(name)
+  if (!parsed.success) return fail(CHECK, { name: parsed.error.issues[0].message })
+  const db = await signedIn()
+  if (!db) return fail(LOGGED_OUT_MESSAGE)
+
+  const { data, error } = await db.rpc('add_garment', { p_name: parsed.data })
+  if (error) {
+    if (error.message === 'name_taken' || isDuplicate(error)) return fail(CHECK, { name: SETTINGS_MESSAGES.garmentNameTaken })
+    if (error.message === 'name_required') return fail(CHECK, { name: SETTINGS_MESSAGES.garmentName })
+    return notSaved('add_garment', error)
+  }
+  refresh()
+  return ok({ garmentId: data })
+}
+
+export async function renameGarmentAction(garmentId: string, name: string): Promise<ActionResult<null>> {
+  const parsed = garmentNameSchema.safeParse(name)
+  if (!uuid.safeParse(garmentId).success) return fail(NOT_SAVED_MESSAGE)
+  if (!parsed.success) return fail(CHECK, { name: parsed.error.issues[0].message })
+  const db = await signedIn()
+  if (!db) return fail(LOGGED_OUT_MESSAGE)
+
+  const { data, error } = await db.from('garment_types').update({ name: parsed.data }).eq('id', garmentId).select('id')
+  if (isDuplicate(error)) return fail(CHECK, { name: SETTINGS_MESSAGES.garmentNameTaken })
+  if (error || data.length === 0) return notSaved('rename garment', error)
+  refresh()
+  return ok(null)
+}
+
+/** Hides a garment when measuring and booking. Saved measurements and orders keep it. */
+export async function archiveGarmentAction(garmentId: string): Promise<ActionResult<null>> {
+  return setArchived('garment_types', garmentId, true)
+}
+
+export async function restoreGarmentAction(garmentId: string): Promise<ActionResult<null>> {
+  return setArchived('garment_types', garmentId, false)
+}
+
+/** Puts the garments in use in this order (archived ones stay after them). */
+export async function reorderGarmentsAction(ids: string[]): Promise<ActionResult<null>> {
+  const parsed = idList.safeParse(ids)
+  if (!parsed.success) return fail(NOT_SAVED_MESSAGE)
+  const db = await signedIn()
+  if (!db) return fail(LOGGED_OUT_MESSAGE)
+
+  const { error } = await db.rpc('reorder_garments', { p_ids: parsed.data })
+  if (error) return notSaved('reorder_garments', error)
+  refresh()
+  return ok(null)
+}
+
+/** Database errors of add_field and update_field, as messages next to the form's fields. */
+function fieldFailure(rpc: string, error: { message: string; code?: string }): ActionFailure {
+  switch (error.message) {
+    case 'label_required':
+      return fail(CHECK, { label: SETTINGS_MESSAGES.label })
+    case 'label_taken':
+      return fail(CHECK, { label: SETTINGS_MESSAGES.labelTaken })
+    case 'choices_required':
+      return fail(CHECK, { choices: SETTINGS_MESSAGES.choices })
+    case 'type_in_use':
+      return fail(CHECK, { type: SETTINGS_MESSAGES.typeInUse })
+  }
+  if (isDuplicate(error)) return fail(CHECK, { label: SETTINGS_MESSAGES.labelTaken })
+  return notSaved(rpc, error)
+}
+
+/** A new measurement field, last in the garment's list. Options only count for a Choice field. */
+export async function addFieldAction(garmentId: string, field: FieldInput): Promise<ActionResult<{ fieldId: string }>> {
+  const parsed = fieldInputSchema.safeParse(field)
+  if (!uuid.safeParse(garmentId).success) return fail(NOT_SAVED_MESSAGE)
+  if (!parsed.success) return fail(CHECK, fieldErrorsOf(parsed.error.issues))
+  const db = await signedIn()
+  if (!db) return fail(LOGGED_OUT_MESSAGE)
+
+  const { label, type, choices } = parsed.data
+  const { data, error } = await db.rpc('add_field', {
+    p_garment_type_id: garmentId,
+    p_label: label,
+    p_type: type,
+    p_choices: type === 'choice' ? choices : [],
+  })
+  if (error) return fieldFailure('add_field', error)
+  refresh()
+  return ok({ fieldId: data })
+}
+
+/** A field's label, type and options. The type stays while saved measurements use the field. */
+export async function updateFieldAction(fieldId: string, field: FieldInput): Promise<ActionResult<null>> {
+  const parsed = fieldInputSchema.safeParse(field)
+  if (!uuid.safeParse(fieldId).success) return fail(NOT_SAVED_MESSAGE)
+  if (!parsed.success) return fail(CHECK, fieldErrorsOf(parsed.error.issues))
+  const db = await signedIn()
+  if (!db) return fail(LOGGED_OUT_MESSAGE)
+
+  const { label, type, choices } = parsed.data
+  const { error } = await db.rpc('update_field', {
+    p_field_id: fieldId,
+    p_label: label,
+    p_type: type,
+    p_choices: type === 'choice' ? choices : [],
+  })
+  if (error) return fieldFailure('update_field', error)
+  refresh()
+  return ok(null)
+}
+
+/** Hides a field when measuring. Saved measurements keep their values. */
+export async function archiveFieldAction(fieldId: string): Promise<ActionResult<null>> {
+  return setArchived('measurement_fields', fieldId, true)
+}
+
+export async function restoreFieldAction(fieldId: string): Promise<ActionResult<null>> {
+  return setArchived('measurement_fields', fieldId, false)
+}
+
+/** Puts a garment's fields in use in this order (archived ones stay after them). */
+export async function reorderFieldsAction(garmentId: string, ids: string[]): Promise<ActionResult<null>> {
+  const parsed = idList.safeParse(ids)
+  if (!uuid.safeParse(garmentId).success || !parsed.success) return fail(NOT_SAVED_MESSAGE)
+  const db = await signedIn()
+  if (!db) return fail(LOGGED_OUT_MESSAGE)
+
+  const { error } = await db.rpc('reorder_fields', { p_garment_type_id: garmentId, p_ids: parsed.data })
+  if (error) return notSaved('reorder_fields', error)
+  refresh()
+  return ok(null)
+}
+
+const toggleSchema = z.enum(['print_enabled', 'share_enabled'])
+
+/** Turns the Print or Share slip button on or off for every order. */
+export async function setToggleAction(key: 'print_enabled' | 'share_enabled', on: boolean): Promise<ActionResult<null>> {
+  const parsedKey = toggleSchema.safeParse(key)
+  if (!parsedKey.success || typeof on !== 'boolean') return fail(NOT_SAVED_MESSAGE)
+  const db = await signedIn()
+  if (!db) return fail(LOGGED_OUT_MESSAGE)
+
+  const change = parsedKey.data === 'print_enabled' ? { print_enabled: on } : { share_enabled: on }
+  const { data, error } = await db
+    .from('shop_settings')
+    .update({ ...change, updated_at: new Date().toISOString() })
+    .eq('id', 1)
+    .select('id')
+  if (error || data.length === 0) return notSaved(`set ${parsedKey.data}`, error)
+  refresh()
+  return ok(null)
+}
+
+/**
+ * Archives or restores a garment or a field. Restoring fails when one in use has
+ * taken the name (or label) meanwhile: the unique index allows one in use per name.
+ */
+async function setArchived(
+  table: 'garment_types' | 'measurement_fields',
+  id: string,
+  archived: boolean,
+): Promise<ActionResult<null>> {
+  if (!uuid.safeParse(id).success) return fail(NOT_SAVED_MESSAGE)
+  const db = await signedIn()
+  if (!db) return fail(LOGGED_OUT_MESSAGE)
+
+  const archivedAt = archived ? new Date().toISOString() : null
+  const { data, error } =
+    table === 'garment_types'
+      ? await db.from('garment_types').update({ archived_at: archivedAt }).eq('id', id).select('id')
+      : await db.from('measurement_fields').update({ archived_at: archivedAt }).eq('id', id).select('id')
+  if (isDuplicate(error)) {
+    return fail(table === 'garment_types' ? SETTINGS_MESSAGES.restoreGarmentTaken : SETTINGS_MESSAGES.restoreFieldTaken)
+  }
+  if (error || data.length === 0) return notSaved(`${archived ? 'archive' : 'restore'} ${table}`, error)
+  refresh()
+  return ok(null)
+}

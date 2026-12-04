@@ -391,7 +391,13 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "add_payment":
+            "add_field":
+{ Args: { "p_choices": (string)[],"p_garment_type_id": string,"p_label": string,"p_type": Database["public"]['Enums']["field_type"] }; Returns: string
+                           },
+"add_garment":
+{ Args: { "p_name": string }; Returns: string
+                           },
+"add_payment":
 { Args: { "p_amount_paise": number,"p_method": Database["public"]['Enums']["payment_method"],"p_note": string,"p_order_id": string,"p_paid_on": string }; Returns: string
                            },
 "add_person":
@@ -412,6 +418,9 @@ isOneToOne: false
 "delete_payment":
 { Args: { "p_payment_id": string }; Returns: undefined
                            },
+"fields_in_use":
+{ Args: { "p_garment_type_id": string }; Returns: (string)[]
+                           },
 "is_shop_member":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -427,6 +436,12 @@ isOneToOne: false
 "next_slip_no":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"reorder_fields":
+{ Args: { "p_garment_type_id": string,"p_ids": (string)[] }; Returns: undefined
+                           },
+"reorder_garments":
+{ Args: { "p_ids": (string)[] }; Returns: undefined
+                           },
 "save_measurements":
 { Args: { "p_garment_type_id": string,"p_order_id"?: string,"p_person_id": string,"p_values": Json }; Returns: string
                            },
@@ -440,6 +455,9 @@ isOneToOne: false
                            },
 "set_slip_start":
 { Args: { "p_next": number }; Returns: undefined
+                           },
+"update_field":
+{ Args: { "p_choices": (string)[],"p_field_id": string,"p_label": string,"p_type": Database["public"]['Enums']["field_type"] }; Returns: undefined
                            },
 "update_order":
 { Args: { "p_adjustment_paise": number,"p_booking_date": string,"p_delivery_date": string,"p_items": Json,"p_notes": string,"p_order_id": string }; Returns: undefined

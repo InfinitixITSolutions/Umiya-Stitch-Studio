@@ -1,0 +1,82 @@
+import type { Metadata } from 'next'
+import { Suspense, type ReactNode } from 'react'
+import { BrandHeader } from '@/components/page-header'
+import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
+import { getShopSettings, listSettingsGarments } from '@/server/settings'
+import { createClient } from '@/server/supabase'
+import { BackupLine } from './backup-line'
+import { GarmentList } from './garment-list'
+import { LogOut } from './log-out'
+import { ShopDetails } from './shop-details'
+import { SlipStart } from './slip-start'
+import { SlipToggles } from './slip-toggles'
+
+export const metadata: Metadata = { title: 'Settings · Umiya Stitch Studio' }
+
+/** The shop's details, slip numbers, garments and their measurements, the slip buttons, backup, and Log out. */
+export default function SettingsPage() {
+  return (
+    <>
+      <BrandHeader />
+      <main className="flex flex-col gap-6 px-4 pb-6">
+        <h1 className="px-1 text-2xl font-semibold">Settings</h1>
+        {/* Settings are read as the signed-in user, so they stream in after the page shell. */}
+        <Suspense fallback={<SettingsSkeleton />}>
+          <Settings />
+        </Suspense>
+      </main>
+    </>
+  )
+}
+
+async function Settings() {
+  const db = await createClient()
+  const [shop, garments] = await Promise.all([getShopSettings(db), listSettingsGarments(db)])
+
+  return (
+    <>
+      <Section label="Shop">
+        <ShopDetails name={shop.name} address={shop.address} phone={shop.phone} />
+      </Section>
+      <Section label="Slip numbers">
+        <SlipStart nextSlipNo={shop.nextSlipNo} />
+      </Section>
+      <Section label="Garments" hint="Measuring and booking show them in this order.">
+        <GarmentList garments={garments} />
+      </Section>
+      <Section label="Slip print & share">
+        <SlipToggles printEnabled={shop.printEnabled} shareEnabled={shop.shareEnabled} />
+      </Section>
+      <Section label="Backup">
+        <BackupLine last={shop.lastBackup} lastGood={shop.lastGoodBackup} now={new Date()} />
+      </Section>
+      <LogOut />
+    </>
+  )
+}
+
+function Section({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <section aria-label={label} className="grid gap-2">
+      <div className="px-1">
+        <h2 className="text-base font-semibold">{label}</h2>
+        {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function SettingsSkeleton() {
+  return (
+    <div aria-hidden className="grid gap-6">
+      {['h-24', 'h-20', 'h-72', 'h-36'].map((height) => (
+        <div key={height} className="grid gap-2">
+          <Skeleton className="h-5 w-32" />
+          <Skeleton className={cn('w-full rounded-xl', height)} />
+        </div>
+      ))}
+    </div>
+  )
+}
