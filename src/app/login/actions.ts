@@ -1,6 +1,6 @@
 'use server'
 
-import { redirect } from 'next/navigation'
+import { redirect, RedirectType } from 'next/navigation'
 import { z } from 'zod'
 import { fail, type ActionResult } from '@/lib/action-result'
 import { createClient } from '@/server/supabase'
@@ -39,11 +39,12 @@ export async function signIn(_prev: ActionResult<null> | null, form: FormData): 
     return fail('This login is not set up for the shop. Ask Infinitix to add it.')
   }
 
-  redirect(safeNext(form.get('next')))
+  // Replace, so Back from the first page does not land on the login form again.
+  redirect(safeNext(form.get('next')), RedirectType.replace)
 }
 
 export async function signOut(): Promise<void> {
   const supabase = await createClient()
   await supabase.auth.signOut()
-  redirect('/login')
+  redirect('/login', RedirectType.replace)
 }

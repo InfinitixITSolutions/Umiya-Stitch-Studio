@@ -15,6 +15,11 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: 'Umiya Stitch Studio',
   description: 'Orders and measurements for Umiya Stitch Studio, Rajkot',
+  applicationName: 'Umiya Stitch Studio',
+  // iPhone "Add to Home Screen": full screen, named "Umiya" under the icon.
+  appleWebApp: { capable: true, title: 'Umiya', statusBarStyle: 'default' },
+  // Mobile numbers are shown everywhere; links to call are added on purpose, not by Safari.
+  formatDetection: { telephone: false },
 }
 
 export const viewport: Viewport = {
