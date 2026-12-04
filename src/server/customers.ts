@@ -1,5 +1,6 @@
 import 'server-only'
 import type { StoredValues } from '@/lib/measurement-values'
+import { groupKey } from '@/lib/order-draft'
 import type { OrderStatus } from '@/lib/order-status'
 import type { DB } from '@/server/supabase'
 
@@ -111,6 +112,17 @@ export async function getCurrentMeasurements(db: DB, personId: string): Promise<
       { id: row.measurement_set_id, garmentId: row.garment_type_id, values: asValues(row.values), takenAt: row.taken_at, orderId: null },
     ]),
   )
+}
+
+/** The current measurements of these people, keyed by groupKey(person, garment): where a new order starts. */
+export async function getMeasurementBaselines(db: DB, personIds: string[]): Promise<Record<string, StoredValues>> {
+  if (personIds.length === 0) return {}
+  const { data, error } = await db
+    .from('person_current_measurements')
+    .select('person_id, garment_type_id, values')
+    .in('person_id', personIds)
+  if (error) throw new Error(`Could not load measurements: ${error.message}`)
+  return Object.fromEntries(data.map((row) => [groupKey(row.person_id, row.garment_type_id), asValues(row.values)]))
 }
 
 /** Every set of one garment for one person, newest first (the first one is current). */

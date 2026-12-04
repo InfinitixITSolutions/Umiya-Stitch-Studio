@@ -1,8 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { addMember, createCustomer, randomCustomer } from './helpers'
-
-const garmentRow = (page: Page, garment: string) =>
-  page.getByRole('region', { name: 'Measurements' }).getByRole('link', { name: new RegExp(`^${garment}`) })
+import { expect, test } from '@playwright/test'
+import { addMember, createCustomer, garmentRow, randomCustomer } from './helpers'
 
 test('add a family member and save shirt measurements', async ({ page }) => {
   const father = randomCustomer('E2E Father')

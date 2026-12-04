@@ -9,6 +9,8 @@ import { formatMeasure, parseMeasure, type MeasureValue } from './measure'
 
 export type FieldType = 'number' | 'text' | 'choice'
 export type FieldDef = { id: string; label: string; type: FieldType; choices: string[] | null }
+/** A garment in use, with its fields in the shop's order. */
+export type GarmentDef = { id: string; name: string; fields: FieldDef[] }
 
 export type StoredValue = { v: number; loose: boolean } | { t: string } | { c: string }
 /** A set as read from the database: anything may be in there, so every value is checked before use. */
@@ -58,6 +60,38 @@ export function summarizeValues(fields: FieldDef[], values: StoredValues): strin
   return fields
     .flatMap((field) => {
       const shown = displayValue(field.type, values[field.id])
+      return shown ? [`${field.label} ${shown}`] : []
+    })
+    .join(' · ')
+}
+
+/** The measurements frozen on an order item, with the labels they had when it was saved. */
+export type SnapshotField = { id: string; label: string; type: FieldType; value: unknown }
+export type Snapshot = { garment: string; fields: SnapshotField[] }
+
+const FIELD_TYPES: readonly unknown[] = ['number', 'text', 'choice']
+
+/** Reads order_items.measurements ({ garment, fields: [{ id, label, type, value }] }); null when it is not one. */
+export function parseSnapshot(json: unknown): Snapshot | null {
+  if (!isRecord(json) || typeof json.garment !== 'string' || !Array.isArray(json.fields)) return null
+  const fields = json.fields.flatMap((field: unknown): SnapshotField[] =>
+    isRecord(field) && typeof field.id === 'string' && typeof field.label === 'string' && FIELD_TYPES.includes(field.type)
+      ? [{ id: field.id, label: field.label, type: field.type as FieldType, value: field.value }]
+      : [],
+  )
+  return { garment: json.garment, fields }
+}
+
+/** A snapshot's values keyed by field id, the shape a measurement form starts from. */
+export function snapshotValues(snapshot: Snapshot): StoredValues {
+  return Object.fromEntries(snapshot.fields.map((field) => [field.id, field.value]))
+}
+
+/** "Chest 33½ · Collar type Chinese", with the labels saved on the order. */
+export function summarizeSnapshot(snapshot: Snapshot): string {
+  return snapshot.fields
+    .flatMap((field) => {
+      const shown = displayValue(field.type, field.value)
       return shown ? [`${field.label} ${shown}`] : []
     })
     .join(' · ')

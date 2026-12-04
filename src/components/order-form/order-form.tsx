@@ -1,0 +1,591 @@
+'use client'
+
+import { useRouter } from 'next/navigation'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition } from 'react'
+import { toast } from 'sonner'
+import { createOrderAction, updateOrderAction } from '@/app/(app)/orders/actions'
+import { ConfirmSheet } from '@/components/confirm-sheet'
+import { measureFieldId } from '@/components/garment-measure-form'
+import { SubmitButton } from '@/components/submit-button'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useGoBack } from '@/hooks/use-go-back'
+import { useOnHide } from '@/hooks/use-on-hide'
+import { fail, fieldErrorsByPath, type ActionFailure, type ActionResult } from '@/lib/action-result'
+import type { GarmentDef, StoredValues } from '@/lib/measurement-values'
+import { formatRupees } from '@/lib/money'
+import {
+  buildOrderInput,
+  cardTexts,
+  clearDraft,
+  draftTotals,
+  emptyDraft,
+  invalidFields,
+  isBlankDraft,
+  itemDisplayName,
+  itemsStepErrors,
+  loadDraft,
+  measureGroups,
+  newClientRef,
+  paymentStepErrors,
+  saveDraft,
+  startTexts,
+  type DraftItem,
+  type FormErrors,
+  type MeasureGroup,
+  type OrderDraft,
+  type OrderStep,
+} from '@/lib/order-draft'
+import { MAX_QTY, orderEditSchema, orderInputSchema, saveErrorMessage } from '@/lib/order-schema'
+import { cn } from '@/lib/utils'
+import { ItemsStep, type OrderPerson } from './items-step'
+import { measureCardPrefix, MeasureStep, type MeasureCard } from './measure-step'
+import { PaymentStep } from './payment-step'
+
+export type { OrderPerson }
+
+/** An open order, as the edit page starts from it. */
+export type EditableOrder = {
+  orderId: string
+  slipNo: number
+  bookingDate: string
+  deliveryDate: string
+  adjustmentPaise: number
+  notes: string
+  /** Payments already received (they are added on the order page, not here). */
+  paidPaise: number
+  items: {
+    id: string
+    personId: string
+    garmentTypeId: string | null
+    itemName: string
+    qty: number
+    ratePaise: number
+    notes: string
+  }[]
+}
+
+export type OrderFormProps = {
+  mode: 'new' | 'edit'
+  accountId: string
+  /** Family members who can be picked (archived ones left out). */
+  people: OrderPerson[]
+  /** The name of everyone a line may belong to, archived family members included. */
+  personNames: Record<string, string>
+  garments: GarmentDef[]
+  /** Where each measurement card starts, by groupKey: current measurements, or the order's own when editing. */
+  baselines: Record<string, StoredValues>
+  /** The family member garments are added for at first. */
+  initialPersonId: string
+  /** The shop's date, from the server, so a phone with a wrong clock books the right day. */
+  today: string
+  order?: EditableOrder
+}
+
+const STEP_NAMES: Record<OrderStep, string> = { 1: 'Items', 2: 'Measurements', 3: 'Dates & payment' }
+/** Autosave waits for a short pause in typing. */
+const DRAFT_DELAY_MS = 500
+
+const noSubscribe = () => () => {}
+
+/**
+ * A new order, or changes to an open one, in three steps on one page: items,
+ * measurements, then dates and payment. A new order is kept in this phone's storage
+ * while it is typed, so a failed save, a closed tab or a reload loses nothing.
+ */
+export function OrderForm(props: OrderFormProps) {
+  // The draft lives in the phone's storage: draw the form once the page runs in the browser.
+  const inBrowser = useSyncExternalStore(noSubscribe, () => true, () => false)
+  return inBrowser ? <OrderFormBody {...props} /> : <OrderFormSkeleton />
+}
+
+/** Stores the draft, or removes it when nothing worth keeping was entered. */
+function keepDraft(accountId: string, draft: OrderDraft) {
+  if (isBlankDraft(draft)) clearDraft(accountId)
+  else saveDraft(accountId, draft)
+}
+
+function startingDraft({ mode, accountId, order }: OrderFormProps): { draft: OrderDraft; restored: boolean } {
+  if (mode === 'edit' && order) {
+    return {
+      restored: false,
+      draft: {
+        ...emptyDraft(accountId),
+        items: order.items.map((item) => ({ key: item.id, ...item })),
+        bookingDate: order.bookingDate,
+        deliveryDate: order.deliveryDate,
+        adjustment: order.adjustmentPaise > 0 ? 'extra' : 'discount',
+        adjustmentPaise: order.adjustmentPaise === 0 ? null : Math.abs(order.adjustmentPaise),
+        notes: order.notes,
+      },
+    }
+  }
+  const saved = loadDraft(accountId)
+  return saved && !isBlankDraft(saved) ? { draft: saved, restored: true } : { draft: emptyDraft(accountId), restored: false }
+}
+
+const without = (errors: FormErrors, keys: string[]) =>
+  keys.some((key) => key in errors) ? Object.fromEntries(Object.entries(errors).filter(([key]) => !keys.includes(key))) : errors
+
+/** Errors from the schema name measurement values as "items.0.values.<field>"; the cards know them by field. */
+function normalizeErrors(errors: Record<string, string>): FormErrors {
+  return Object.fromEntries(Object.entries(errors).map(([key, message]) => [key.replace(/^items\.\d+\.values\./, 'values.'), message]))
+}
+
+function stepOfError(key: string): OrderStep {
+  if (key === 'items' || key.startsWith('items.')) return 1
+  if (key.startsWith('values.')) return 2
+  return 3
+}
+
+function OrderFormBody(props: OrderFormProps) {
+  const { mode, accountId, people, personNames, garments, baselines, initialPersonId, today, order } = props
+  const router = useRouter()
+  const goBack = useGoBack(order ? `/orders/${order.orderId}` : `/customers/${accountId}`)
+  const formId = useId()
+  const [initial] = useState(() => startingDraft(props))
+  const [draft, setDraft] = useState(initial.draft)
+  const [restored, setRestored] = useState(initial.restored)
+  const [activePersonId, setActivePersonId] = useState(initialPersonId)
+  const [errors, setErrors] = useState<FormErrors>({})
+  const [measureTried, setMeasureTried] = useState(false)
+  const [openCards, setOpenCards] = useState<Record<string, boolean>>({})
+  const [focusKey, setFocusKey] = useState<string | null>(null)
+  const [askStartOver, setAskStartOver] = useState(false)
+  const [pending, startTransition] = useTransition()
+  const keepsDraft = mode === 'new'
+  const latest = useRef(draft)
+  /** A save is on its way: a second tap must not send the order again. */
+  const saving = useRef(false)
+  /** The order was saved: its draft must not be stored again. */
+  const saved = useRef(false)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const focusHeading = useRef(false)
+  const focusTarget = useRef<string | null>(null)
+
+  // After a step change or a failed check, move the focus where the user needs to look.
+  useEffect(() => {
+    if (focusHeading.current) {
+      focusHeading.current = false
+      headingRef.current?.focus({ preventScroll: true })
+    }
+    if (focusTarget.current) {
+      const target = document.getElementById(focusTarget.current)
+      focusTarget.current = null
+      target?.focus()
+    }
+  })
+
+  // Autosave, a moment after the last change.
+  useEffect(() => {
+    latest.current = draft
+    if (!keepsDraft) return
+    const timer = setTimeout(() => {
+      if (!saved.current) keepDraft(accountId, draft)
+    }, DRAFT_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [draft, keepsDraft, accountId])
+
+  // The phone may close the tab once it is in the background: store what is typed right away.
+  useEffect(() => {
+    if (!keepsDraft) return
+    const flush = () => {
+      if (!saved.current) keepDraft(accountId, latest.current)
+    }
+    const flushWhenHidden = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    document.addEventListener('visibilitychange', flushWhenHidden)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      document.removeEventListener('visibilitychange', flushWhenHidden)
+      window.removeEventListener('pagehide', flush)
+    }
+  }, [keepsDraft, accountId])
+
+  // Leaving the page (it stays mounted, hidden): keep the latest typing, or, after a save,
+  // start clean in case this page is opened again.
+  useOnHide(() => {
+    if (!keepsDraft) return
+    if (saved.current) startFresh()
+    else keepDraft(accountId, latest.current)
+  })
+
+  function startFresh() {
+    const fresh = emptyDraft(accountId)
+    latest.current = fresh
+    saved.current = false
+    saving.current = false
+    setDraft(fresh)
+    setRestored(false)
+    setErrors({})
+    setMeasureTried(false)
+    setOpenCards({})
+    setFocusKey(null)
+    setActivePersonId(initialPersonId)
+  }
+
+  const groups = measureGroups(draft.items, garments)
+  const steps: OrderStep[] = groups.length > 0 ? [1, 2, 3] : [1, 3]
+  const step: OrderStep = steps.includes(draft.step) ? draft.step : 3
+  const previous = steps[steps.indexOf(step) - 1]
+  const showPeople = new Set([...people.map((person) => person.id), ...draft.items.map((item) => item.personId)]).size > 1
+  const paidPaise = mode === 'edit' ? (order?.paidPaise ?? 0) : (draft.advancePaise ?? 0)
+  const totals = draftTotals(draft, paidPaise)
+  const textsOf = (group: MeasureGroup) => cardTexts(draft, group.key, group.garment.fields, baselines[group.key])
+
+  // ── Changes ──
+
+  function clearItemErrors(index?: number) {
+    setErrors((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(
+          ([key]) => key !== 'items' && !key.startsWith(index === undefined ? 'items.' : `items.${index}.`),
+        ),
+      ),
+    )
+  }
+
+  function addItem(garmentTypeId: string | null) {
+    clearItemErrors()
+    // Tapping a garment this person already has adds one more piece.
+    const existing = garmentTypeId
+      ? draft.items.findLastIndex((item) => item.personId === activePersonId && item.garmentTypeId === garmentTypeId)
+      : -1
+    if (existing >= 0) {
+      setDraft((current) => ({
+        ...current,
+        items: current.items.map((item, index) => (index === existing ? { ...item, qty: Math.min(MAX_QTY, item.qty + 1) } : item)),
+      }))
+      return
+    }
+    const key = newClientRef()
+    const garment = garments.find((candidate) => candidate.id === garmentTypeId)
+    const item: DraftItem = { key, personId: activePersonId, garmentTypeId, itemName: garment?.name ?? '', qty: 1, ratePaise: null, notes: '' }
+    setDraft((current) => ({ ...current, items: [...current.items, item] }))
+    setFocusKey(garmentTypeId === null ? key : null)
+  }
+
+  function changeItem(key: string, patch: Partial<DraftItem>) {
+    clearItemErrors(draft.items.findIndex((item) => item.key === key))
+    setDraft((current) => ({ ...current, items: current.items.map((item) => (item.key === key ? { ...item, ...patch } : item)) }))
+  }
+
+  function removeItem(key: string) {
+    clearItemErrors()
+    setDraft((current) => ({ ...current, items: current.items.filter((item) => item.key !== key) }))
+  }
+
+  function changeMeasure(key: string, fieldId: string, text: string) {
+    setErrors((current) => without(current, [`values.${fieldId}`]))
+    setDraft((current) => ({
+      ...current,
+      measureTexts: { ...current.measureTexts, [key]: { ...current.measureTexts[key], [fieldId]: text } },
+    }))
+  }
+
+  function changeDetails(patch: Partial<OrderDraft>) {
+    const touched = Object.keys(patch).map((key) => (key === 'adjustment' ? 'adjustmentPaise' : key))
+    if ('bookingDate' in patch) touched.push('deliveryDate')
+    setErrors((current) => without(current, touched))
+    setDraft((current) => ({ ...current, ...patch }))
+  }
+
+  // ── Moving between steps ──
+
+  function goTo(next: OrderStep) {
+    setDraft((current) => ({ ...current, step: next }))
+    setRestored(false)
+    focusHeading.current = true
+    window.scrollTo({ top: 0 })
+  }
+
+  /** The input an error belongs to, to put the focus there. */
+  function inputIdFor(errorKey: string): string | null {
+    const itemField = /^items\.(\d+)\.(itemName|ratePaise)$/.exec(errorKey)
+    if (itemField) {
+      const item = draft.items[Number(itemField[1])]
+      if (!item) return null
+      return itemField[2] === 'itemName' ? `${formId}-name-${item.key}` : `${formId}-rate-${item.key}`
+    }
+    const inputs: Record<string, string> = {
+      bookingDate: `${formId}-booking`,
+      deliveryDate: `${formId}-delivery`,
+      adjustmentPaise: `${formId}-adjustment`,
+      advancePaise: `${formId}-advance`,
+      notes: `${formId}-notes`,
+    }
+    return inputs[errorKey] ?? null
+  }
+
+  function showErrors(found: FormErrors) {
+    setErrors(found)
+    const first = Object.keys(found)[0]
+    focusTarget.current = first ? inputIdFor(first) : null
+  }
+
+  function next() {
+    if (step === 1) {
+      const found = itemsStepErrors(draft)
+      if (Object.keys(found).length > 0) return showErrors(found)
+      setErrors({})
+      goTo(groups.length > 0 ? 2 : 3)
+      return
+    }
+    for (const group of groups) {
+      const invalid = invalidFields(group.garment.fields, textsOf(group))[0]
+      if (invalid) {
+        setMeasureTried(true)
+        setOpenCards((current) => ({ ...current, [group.key]: true }))
+        focusTarget.current = measureFieldId(measureCardPrefix(formId, group.key), invalid.id)
+        return
+      }
+    }
+    goTo(3)
+  }
+
+  // ── Saving ──
+
+  function showFailure(failure: ActionFailure) {
+    if (!failure.fieldErrors) {
+      toast.error(saveErrorMessage(failure.error))
+      return
+    }
+    const found = normalizeErrors(failure.fieldErrors)
+    const target = Math.min(...Object.keys(found).map(stepOfError)) as OrderStep
+    setErrors(found)
+    if (target === 2) {
+      setMeasureTried(true)
+      const fieldIds = Object.keys(found).flatMap((key) => (key.startsWith('values.') ? [key.slice('values.'.length)] : []))
+      for (const group of groups) {
+        if (group.garment.fields.some((field) => fieldIds.includes(field.id))) {
+          setOpenCards((current) => ({ ...current, [group.key]: true }))
+        }
+      }
+    }
+    if (target !== step) goTo(target)
+    focusTarget.current = inputIdFor(Object.keys(found)[0])
+    toast.error(saveErrorMessage('check_fields'))
+  }
+
+  function submit<T>(call: () => Promise<ActionResult<T>>, onSaved: (data: T) => void) {
+    saving.current = true
+    startTransition(async () => {
+      const result = await call().catch(() => fail('network'))
+      if (!result.ok) {
+        saving.current = false
+        showFailure(result)
+        return
+      }
+      onSaved(result.data)
+    })
+  }
+
+  function save() {
+    if (saving.current) return
+    const found = paymentStepErrors(draft, today)
+    if (Object.keys(found).length > 0) return showErrors(found)
+
+    const input = buildOrderInput(draft, { garments, baselines, today, keepHiddenValues: mode === 'edit' })
+
+    if (mode === 'edit' && order) {
+      // The schema keeps only what an edit may change (no client ref, no advance).
+      const parsed = orderEditSchema.safeParse(input)
+      if (!parsed.success) return showFailure(fail('check_fields', fieldErrorsByPath(parsed.error.issues)))
+      submit(
+        () => updateOrderAction(order.orderId, parsed.data),
+        () => {
+          toast.success(`Slip #${order.slipNo} saved`)
+          goBack()
+        },
+      )
+      return
+    }
+
+    const parsed = orderInputSchema.safeParse(input)
+    if (!parsed.success) return showFailure(fail('check_fields', fieldErrorsByPath(parsed.error.issues)))
+    keepDraft(accountId, draft) // if this save fails, a reload still has the order
+    submit(
+      () => createOrderAction(parsed.data),
+      ({ orderId, slipNo }) => {
+        saved.current = true
+        clearDraft(accountId)
+        toast.success(`Slip #${slipNo} saved`)
+        // Replace: Back from the order goes to the customer, not to an empty form.
+        router.replace(`/orders/${orderId}`)
+      },
+    )
+  }
+
+  // ── Screen ──
+
+  const cards: MeasureCard[] = groups.map((group) => {
+    const texts = textsOf(group)
+    const start = startTexts(group.garment.fields, baselines[group.key])
+    const neverMeasured = Object.values(start).every((text) => text === '')
+    const needsFixing = measureTried && invalidFields(group.garment.fields, texts).length > 0
+    return { group, texts, start, open: needsFixing || (openCards[group.key] ?? neverMeasured) }
+  })
+  const measureErrors = Object.fromEntries(
+    Object.entries(errors).flatMap(([key, message]) => (key.startsWith('values.') ? [[key.slice('values.'.length), message]] : [])),
+  )
+  const lines = draft.items.map((item) => ({
+    key: item.key,
+    label: [
+      `${itemDisplayName(item, garments)}${item.qty > 1 ? ` ×${item.qty}` : ''}`,
+      showPeople ? personNames[item.personId] : null,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    amountPaise: item.qty * (item.ratePaise ?? 0),
+  }))
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <StepHeader steps={steps} step={step} />
+
+      {restored && (
+        <div role="status" className="mx-4 mt-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 py-1 pr-1 pl-4 text-amber-950">
+          <p className="min-w-0 flex-1 text-sm font-medium">Continuing your unsaved order</p>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setAskStartOver(true)} className="text-amber-950 hover:bg-amber-100">
+            Start over
+          </Button>
+        </div>
+      )}
+
+      <div className="flex-1 px-4 pt-4 pb-6">
+        {step === 1 && (
+          <ItemsStep
+            formId={formId}
+            headingRef={headingRef}
+            items={draft.items}
+            people={people}
+            personNames={personNames}
+            garments={garments}
+            activePersonId={activePersonId}
+            showPeople={showPeople}
+            errors={errors}
+            focusKey={focusKey}
+            onActivePerson={setActivePersonId}
+            onAdd={addItem}
+            onChange={changeItem}
+            onRemove={removeItem}
+          />
+        )}
+        {step === 2 && (
+          <MeasureStep
+            formId={formId}
+            headingRef={headingRef}
+            cards={cards}
+            personNames={personNames}
+            showPeople={showPeople}
+            showInvalid={measureTried}
+            fieldErrors={measureErrors}
+            onToggle={(key, open) => setOpenCards((current) => ({ ...current, [key]: !open }))}
+            onChange={changeMeasure}
+          />
+        )}
+        {step === 3 && (
+          <PaymentStep
+            formId={formId}
+            headingRef={headingRef}
+            mode={mode}
+            draft={draft}
+            today={today}
+            lines={lines}
+            totals={totals}
+            paidPaise={paidPaise}
+            errors={errors}
+            onChange={changeDetails}
+          />
+        )}
+      </div>
+
+      <div className="sticky bottom-0 mt-auto border-t bg-background/95 px-4 pt-3 pb-safe backdrop-blur">
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium text-muted-foreground">Total</p>
+            <output aria-label="Order total" aria-live="off" className="block truncate text-xl leading-tight font-semibold tabular-nums">
+              {formatRupees(totals.totalPaise)}
+            </output>
+          </div>
+          {previous && (
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              aria-label={`Back to ${STEP_NAMES[previous]}`}
+              disabled={pending}
+              onClick={() => goTo(previous)}
+            >
+              Back
+            </Button>
+          )}
+          {step === 3 ? (
+            <SubmitButton type="button" size="lg" pending={pending} pendingText="Saving…" onPress={save}>
+              {mode === 'edit' ? 'Save changes' : 'Save order'}
+            </SubmitButton>
+          ) : (
+            <Button type="button" size="lg" onClick={next}>
+              Next
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {keepsDraft && (
+        <ConfirmSheet
+          open={askStartOver}
+          onOpenChange={setAskStartOver}
+          title="Start a new order?"
+          message="The items and amounts typed so far will be cleared."
+          confirmLabel="Start over"
+          destructive
+          onConfirm={() => {
+            clearDraft(accountId)
+            startFresh()
+            setAskStartOver(false)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function StepHeader({ steps, step }: { steps: OrderStep[]; step: OrderStep }) {
+  return (
+    <nav aria-label="Order steps" className="border-b px-4 pt-2 pb-2.5">
+      <ol className="grid grid-cols-3 gap-2">
+        {([1, 2, 3] as const).map((n) => {
+          const used = steps.includes(n)
+          return (
+            <li
+              key={n}
+              aria-current={n === step ? 'step' : undefined}
+              className={cn('grid content-start gap-1.5 text-sm leading-tight', !used && 'opacity-40')}
+            >
+              <span aria-hidden className={cn('h-1 rounded-full', used && n <= step ? 'bg-primary' : 'bg-muted')} />
+              <span className={n === step ? 'font-semibold' : 'text-muted-foreground'}>
+                <span className="tabular-nums">{n}</span> {STEP_NAMES[n]}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+    </nav>
+  )
+}
+
+export function OrderFormSkeleton() {
+  return (
+    <div aria-hidden className="grid gap-5 px-4 py-4">
+      <Skeleton className="h-8 w-full" />
+      <Skeleton className="h-11 w-40 rounded-full" />
+      <div className="grid grid-cols-3 gap-2">
+        {Array.from({ length: 9 }, (_, i) => (
+          <Skeleton key={i} className="h-16 rounded-xl" />
+        ))}
+      </div>
+    </div>
+  )
+}

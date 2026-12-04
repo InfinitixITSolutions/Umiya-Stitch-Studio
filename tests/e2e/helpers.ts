@@ -41,3 +41,21 @@ export async function addMember(page: Page, name: string) {
   await page.getByRole('button', { name: 'Save member' }).click()
   await expect(page.getByRole('heading', { name })).toBeVisible()
 }
+
+/** A garment's row in the customer page's Measurements list. */
+export const garmentRow = (page: Page, garment: string) =>
+  page.getByRole('region', { name: 'Measurements' }).getByRole('link', { name: new RegExp(`^${garment}`) })
+
+/** On a customer page: saves measurements for one garment, e.g. { Chest: '33½' }, and comes back. */
+export async function saveMeasurements(page: Page, garment: string, values: Record<string, string>) {
+  await garmentRow(page, garment).click()
+  await expect(page.getByRole('heading', { name: garment, exact: true })).toBeVisible()
+  for (const [label, value] of Object.entries(values)) {
+    await page.getByRole('textbox', { name: label, exact: true }).fill(value)
+  }
+  await page.getByRole('button', { name: 'Save measurements' }).click()
+  await expect(garmentRow(page, garment)).toContainText(Object.values(values)[0])
+}
+
+/** On a new or edit order page: the line for one item, e.g. "Shirt". */
+export const itemLine = (page: Page, name: string) => page.getByRole('group', { name, exact: true })

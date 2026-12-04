@@ -20,3 +20,8 @@ if (typeof window !== 'undefined' && !window.matchMedia) {
       dispatchEvent: () => false,
     }) as MediaQueryList
 }
+
+// jsdom does not scroll; the order form scrolls to the top when the step changes.
+if (typeof window !== 'undefined') {
+  window.scrollTo = () => {}
+}

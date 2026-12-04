@@ -1,12 +1,129 @@
 'use client'
 
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { MEASURE_ERROR, MeasureInput } from '@/components/measure-input'
 import { SubmitButton } from '@/components/submit-button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { fromFormText, toFormText, type FieldDef, type StoredValue, type StoredValues } from '@/lib/measurement-values'
 import { cn } from '@/lib/utils'
+
+/** The id of a field's input inside MeasureFields, to move focus to it. */
+export function measureFieldId(idPrefix: string, fieldId: string): string {
+  return `${idPrefix}-${fieldId}`
+}
+
+type MeasureFieldsProps = {
+  fields: FieldDef[]
+  /** The text of each field, by field id. */
+  texts: Record<string, string>
+  onChange: (fieldId: string, text: string) => void
+  /** Show the shop-notation message under numbers that cannot be read (after a save was tried). */
+  showInvalid: boolean
+  /** Messages from the server, by field id. */
+  fieldErrors?: Record<string, string>
+  /** Inputs get the id `${idPrefix}-${field id}`. */
+  idPrefix: string
+}
+
+/**
+ * The fields of one garment in the shop's order: numbers in shop notation, text, or a
+ * choice of chips. The keypad's Next/Enter key moves to the next field; it never saves
+ * half-filled measurements.
+ */
+export function MeasureFields({ fields, texts, onChange, showInvalid, fieldErrors, idPrefix }: MeasureFieldsProps) {
+  const lastInputField = fields.findLast((field) => field.type !== 'choice')
+
+  function nextFieldOnEnter(event: KeyboardEvent<HTMLDivElement>) {
+    const target = event.target
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing || !(target instanceof HTMLInputElement)) return
+    event.preventDefault()
+    const inputs = Array.from(event.currentTarget.querySelectorAll<HTMLInputElement>('input[data-measure-field]'))
+    const next = inputs[inputs.indexOf(target) + 1]
+    if (next) next.focus()
+    else target.blur()
+  }
+
+  return (
+    <div className="grid gap-5" onKeyDown={nextFieldOnEnter}>
+      {fields.map((field) => {
+        const id = measureFieldId(idPrefix, field.id)
+        const text = texts[field.id] ?? ''
+        const enterKeyHint = field === lastInputField ? 'done' : 'next'
+        const serverError = fieldErrors?.[field.id]
+
+        if (field.type === 'number') {
+          const invalid = !fromFormText(field.type, text).ok
+          return (
+            <MeasureInput
+              key={field.id}
+              id={id}
+              data-measure-field=""
+              enterKeyHint={enterKeyHint}
+              label={field.label}
+              value={text}
+              onChange={(next) => onChange(field.id, next)}
+              error={serverError ?? (showInvalid && invalid ? MEASURE_ERROR : undefined)}
+            />
+          )
+        }
+
+        if (field.type === 'text') {
+          return (
+            <div key={field.id} className="grid gap-1.5">
+              <Label htmlFor={id} className="text-base">
+                {field.label}
+              </Label>
+              <Input
+                id={id}
+                data-measure-field=""
+                enterKeyHint={enterKeyHint}
+                autoComplete="off"
+                maxLength={200}
+                value={text}
+                onChange={(event) => onChange(field.id, event.target.value)}
+                aria-invalid={serverError ? true : undefined}
+                className="text-lg"
+              />
+              {serverError && <p className="text-sm font-medium text-destructive">{serverError}</p>}
+            </div>
+          )
+        }
+
+        // A value saved before the choice was renamed in Settings stays visible and selectable.
+        const choices = [...(field.choices ?? [])]
+        if (text && !choices.includes(text)) choices.push(text)
+        return (
+          <div key={field.id} role="group" aria-labelledby={`${id}-label`} className="grid gap-2">
+            <p id={`${id}-label`} className="text-base font-medium">
+              {field.label}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {choices.map((choice) => {
+                const on = text === choice
+                return (
+                  <button
+                    key={choice}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => onChange(field.id, on ? '' : choice)}
+                    className={cn(
+                      'h-11 rounded-full border px-4 text-base font-medium transition-colors',
+                      on ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-background active:bg-muted',
+                    )}
+                  >
+                    {choice}
+                  </button>
+                )
+              })}
+            </div>
+            {serverError && <p className="text-sm font-medium text-destructive">{serverError}</p>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
 
 type Props = {
   fields: FieldDef[]
@@ -23,10 +140,7 @@ type Props = {
   children?: ReactNode
 }
 
-/**
- * Measurements for one garment, fields in the shop's order: numbers in shop notation,
- * text, or a choice of chips. The keypad's Next/Enter key moves to the next field.
- */
+/** Measurements for one garment, saved on their own (not with an order). */
 export function GarmentMeasureForm({
   fields,
   initial,
@@ -37,31 +151,21 @@ export function GarmentMeasureForm({
   formError,
   children,
 }: Props) {
-  const baseId = useId()
-  const formRef = useRef<HTMLFormElement>(null)
+  const idPrefix = useId()
   const [texts, setTexts] = useState<Record<string, string>>(() =>
     Object.fromEntries(fields.map((field) => [field.id, toFormText(field.type, initial[field.id])])),
   )
   const [triedToSave, setTriedToSave] = useState(false)
   const [nothingEntered, setNothingEntered] = useState(false)
 
-  const inputId = (field: FieldDef) => `${baseId}-${field.id}`
-  const textOf = (field: FieldDef) => texts[field.id] ?? ''
-  const isInvalid = (field: FieldDef) => !fromFormText(field.type, textOf(field)).ok
-
-  function setText(field: FieldDef, text: string) {
-    setTexts((current) => ({ ...current, [field.id]: text }))
-    setNothingEntered(false)
-  }
-
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setTriedToSave(true)
     const values: Record<string, StoredValue> = {}
     for (const field of fields) {
-      const read = fromFormText(field.type, textOf(field))
+      const read = fromFormText(field.type, texts[field.id] ?? '')
       if (!read.ok) {
-        document.getElementById(inputId(field))?.focus()
+        document.getElementById(measureFieldId(idPrefix, field.id))?.focus()
         return
       }
       if (read.value) values[field.id] = read.value
@@ -73,95 +177,20 @@ export function GarmentMeasureForm({
     onSubmit(values)
   }
 
-  // Enter (the keypad's Next key) goes to the next field; it never saves half-filled measurements.
-  function nextFieldOnEnter(event: KeyboardEvent<HTMLFormElement>) {
-    const target = event.target
-    if (event.key !== 'Enter' || event.nativeEvent.isComposing || !(target instanceof HTMLInputElement)) return
-    event.preventDefault()
-    const inputs = Array.from(formRef.current?.querySelectorAll<HTMLInputElement>('input[data-measure-field]') ?? [])
-    const next = inputs[inputs.indexOf(target) + 1]
-    if (next) next.focus()
-    else target.blur()
-  }
-
-  const lastInputField = fields.findLast((field) => field.type !== 'choice')
-
   return (
-    <form ref={formRef} noValidate onSubmit={submit} onKeyDown={nextFieldOnEnter} className="flex flex-1 flex-col">
+    <form noValidate onSubmit={submit} className="flex flex-1 flex-col">
       <div className="grid gap-5 px-4 py-5">
-        {fields.map((field) => {
-          const enterKeyHint = field === lastInputField ? 'done' : 'next'
-          const serverError = fieldErrors?.[field.id]
-
-          if (field.type === 'number') {
-            return (
-              <MeasureInput
-                key={field.id}
-                id={inputId(field)}
-                data-measure-field=""
-                enterKeyHint={enterKeyHint}
-                label={field.label}
-                value={textOf(field)}
-                onChange={(text) => setText(field, text)}
-                error={serverError ?? (triedToSave && isInvalid(field) ? MEASURE_ERROR : undefined)}
-              />
-            )
-          }
-
-          if (field.type === 'text') {
-            return (
-              <div key={field.id} className="grid gap-1.5">
-                <Label htmlFor={inputId(field)} className="text-base">
-                  {field.label}
-                </Label>
-                <Input
-                  id={inputId(field)}
-                  data-measure-field=""
-                  enterKeyHint={enterKeyHint}
-                  autoComplete="off"
-                  maxLength={200}
-                  value={textOf(field)}
-                  onChange={(event) => setText(field, event.target.value)}
-                  aria-invalid={serverError ? true : undefined}
-                  className="text-lg"
-                />
-                {serverError && <p className="text-sm font-medium text-destructive">{serverError}</p>}
-              </div>
-            )
-          }
-
-          // A value saved before the choice was renamed in Settings stays visible and selectable.
-          const current = textOf(field)
-          const choices = [...(field.choices ?? [])]
-          if (current && !choices.includes(current)) choices.push(current)
-          return (
-            <div key={field.id} role="group" aria-labelledby={`${inputId(field)}-label`} className="grid gap-2">
-              <p id={`${inputId(field)}-label`} className="text-base font-medium">
-                {field.label}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {choices.map((choice) => {
-                  const on = current === choice
-                  return (
-                    <button
-                      key={choice}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => setText(field, on ? '' : choice)}
-                      className={cn(
-                        'h-11 rounded-full border px-4 text-base font-medium transition-colors',
-                        on ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-background active:bg-muted',
-                      )}
-                    >
-                      {choice}
-                    </button>
-                  )
-                })}
-              </div>
-              {serverError && <p className="text-sm font-medium text-destructive">{serverError}</p>}
-            </div>
-          )
-        })}
+        <MeasureFields
+          fields={fields}
+          texts={texts}
+          onChange={(fieldId, text) => {
+            setTexts((current) => ({ ...current, [fieldId]: text }))
+            setNothingEntered(false)
+          }}
+          showInvalid={triedToSave}
+          fieldErrors={fieldErrors}
+          idPrefix={idPrefix}
+        />
 
         {(nothingEntered || formError) && (
           <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 font-medium text-destructive">

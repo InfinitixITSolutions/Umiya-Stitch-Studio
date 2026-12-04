@@ -3,6 +3,7 @@
 import { refresh } from 'next/cache'
 import { z } from 'zod'
 import { fail, fieldErrorsOf, LOGGED_OUT_MESSAGE, NOT_SAVED_MESSAGE, ok, type ActionResult } from '@/lib/action-result'
+import { measurementValuesSchema } from '@/lib/measurement-schema'
 import { normalizeMobile } from '@/lib/mobile'
 import { createCustomer } from '@/server/customers'
 import { createClient, getUserId } from '@/server/supabase'
@@ -89,20 +90,13 @@ export async function addPersonAction(accountId: string, name: string): Promise<
   return ok({ personId: row.person_id })
 }
 
-const storedValue = z.union([
-  z.object({ v: z.number().gt(0).lt(200), loose: z.boolean() }).strict(),
-  z.object({ t: z.string().trim().min(1).max(200) }).strict(),
-  z.object({ c: z.string().trim().min(1).max(80) }).strict(),
-])
-const valuesSchema = z.record(z.guid(), storedValue)
-
 /** Saves a new measurement set for one garment (earlier sets stay in the history). */
 export async function saveMeasurementsAction(
   personId: string,
   garmentId: string,
   values: Record<string, unknown>,
 ): Promise<ActionResult<{ setId: string }>> {
-  const parsed = valuesSchema.safeParse(values)
+  const parsed = measurementValuesSchema.safeParse(values)
   if (!uuid.safeParse(personId).success || !uuid.safeParse(garmentId).success || !parsed.success) {
     return fail('Some values could not be read. Check them and save again.')
   }

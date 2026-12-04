@@ -25,3 +25,8 @@ export const SEARCH_MAX_LENGTH = 100
 export function customerHref(row: Pick<SearchRow, 'account_id' | 'person_id'>): string {
   return `/customers/${row.account_id}?person=${row.person_id}`
 }
+
+/** Where a search row leads when picking the customer for a new order. */
+export function newOrderHref(row: Pick<SearchRow, 'account_id' | 'person_id'>): string {
+  return `/orders/new?account=${row.account_id}&person=${row.person_id}`
+}

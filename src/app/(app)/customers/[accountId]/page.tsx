@@ -4,12 +4,12 @@ import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { BalanceBadge } from '@/components/balance-badge'
 import { PageHeader } from '@/components/page-header'
+import { StatusChip } from '@/components/status-chip'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDay, formatShortDate, shopDateOf, todayIso } from '@/lib/dates'
 import { summarizeValues } from '@/lib/measurement-values'
 import { formatMobile } from '@/lib/mobile'
-import { STATUS_LABEL, STATUS_TONE } from '@/lib/order-status'
 import { cn } from '@/lib/utils'
 import {
   getCurrentMeasurements,
@@ -213,14 +213,6 @@ function OrderRow({ order, today }: { order: PersonOrder; today: string }) {
       {order.status !== 'cancelled' && <BalanceBadge totalPaise={order.totalPaise} paidPaise={order.paidPaise} />}
       <ChevronRightIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
     </Link>
-  )
-}
-
-function StatusChip({ status }: { status: PersonOrder['status'] }) {
-  return (
-    <span className={cn('inline-flex h-6 items-center rounded-full px-2 text-xs font-semibold', STATUS_TONE[status])}>
-      {STATUS_LABEL[status]}
-    </span>
   )
 }
 

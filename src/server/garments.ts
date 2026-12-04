@@ -1,8 +1,8 @@
 import 'server-only'
-import type { FieldDef } from '@/lib/measurement-values'
+import type { GarmentDef } from '@/lib/measurement-values'
 import type { DB } from '@/server/supabase'
 
-export type GarmentDef = { id: string; name: string; fields: FieldDef[] }
+export type { GarmentDef }
 
 /** Garments in use, in the shop's order, each with its fields in order (archived ones left out). */
 export async function listGarments(db: DB): Promise<GarmentDef[]> {

@@ -8,19 +8,25 @@ import { Input } from '@/components/ui/input'
 import { formatShortDate } from '@/lib/dates'
 import { formatMobile, normalizeMobile } from '@/lib/mobile'
 import { classifyQuery } from '@/lib/query'
-import { customerHref, SEARCH_DEBOUNCE_MS, type SearchRow } from '@/lib/search'
+import { customerHref, newOrderHref, SEARCH_DEBOUNCE_MS, type SearchRow } from '@/lib/search'
 import { cn } from '@/lib/utils'
 
 type Answer =
   | { term: string; status: 'done'; results: SearchRow[] }
   | { term: string; status: 'error' | 'signed_out'; results: [] }
 
+type Props = {
+  autoFocus?: boolean
+  /** Where a customer leads: their page (Home), or a new order for them (the New order button). */
+  target?: 'customer' | 'new-order'
+}
+
 /**
  * The home screen search. Digits find mobile numbers and slip numbers, letters find
  * names. It waits for a short pause in typing, and drops a request that is no longer
  * needed, so an old answer never replaces a newer one.
  */
-export function SearchBox({ autoFocus = false }: { autoFocus?: boolean }) {
+export function SearchBox({ autoFocus = false, target = 'customer' }: Props) {
   const router = useRouter()
   const inputRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
@@ -59,11 +65,14 @@ export function SearchBox({ autoFocus = false }: { autoFocus?: boolean }) {
   const rows = term === '' ? [] : (current?.results ?? answer?.results ?? [])
   const newMobile = classified.kind === 'digits' ? normalizeMobile(classified.value) : null
   const nothingFound = current?.status === 'done' && current.results.length === 0
+  const hrefFor = target === 'new-order' ? newOrderHref : customerHref
+  // A customer added while booking goes on to the new order.
+  const addHref = (prefill: string) => `/customers/new?${prefill}${target === 'new-order' ? '&then=order' : ''}`
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (current?.status === 'done' && current.results[0]) router.push(customerHref(current.results[0]))
-    else if (nothingFound && newMobile) router.push(`/customers/new?mobile=${newMobile}`)
+    if (current?.status === 'done' && current.results[0]) router.push(hrefFor(current.results[0]))
+    else if (nothingFound && newMobile) router.push(addHref(`mobile=${newMobile}`))
   }
 
   function clear() {
@@ -110,7 +119,7 @@ export function SearchBox({ autoFocus = false }: { autoFocus?: boolean }) {
         <ul aria-label="Search results" className={cn('divide-y overflow-hidden rounded-xl border bg-card', loading && 'opacity-60')}>
           {rows.map((row) => (
             <li key={row.person_id}>
-              <ResultRow row={row} digits={classified.kind === 'digits' ? classified.value : null} />
+              <ResultRow row={row} href={hrefFor(row)} digits={classified.kind === 'digits' ? classified.value : null} />
             </li>
           ))}
         </ul>
@@ -118,7 +127,7 @@ export function SearchBox({ autoFocus = false }: { autoFocus?: boolean }) {
 
       {nothingFound && newMobile && (
         <Link
-          href={`/customers/new?mobile=${newMobile}`}
+          href={addHref(`mobile=${newMobile}`)}
           className="flex items-center gap-3 rounded-xl border border-dashed border-primary/40 bg-primary/5 px-4 py-4 font-semibold text-primary active:bg-primary/10"
         >
           <UserPlusIcon aria-hidden className="size-5 shrink-0" />
@@ -130,7 +139,7 @@ export function SearchBox({ autoFocus = false }: { autoFocus?: boolean }) {
         <div className="flex items-center justify-between gap-3 rounded-xl border px-4 py-3">
           <p className="min-w-0 text-muted-foreground">{`No customer named '${classified.value}'.`}</p>
           <Link
-            href={`/customers/new?name=${encodeURIComponent(classified.value)}`}
+            href={addHref(`name=${encodeURIComponent(classified.value)}`)}
             className="shrink-0 rounded-lg px-2 py-2 font-semibold text-primary active:bg-primary/10"
           >
             Add new
@@ -160,11 +169,11 @@ export function SearchBox({ autoFocus = false }: { autoFocus?: boolean }) {
   )
 }
 
-function ResultRow({ row, digits }: { row: SearchRow; digits: string | null }) {
+function ResultRow({ row, href, digits }: { row: SearchRow; href: string; digits: string | null }) {
   // Show the second mobile when that is the number that matched.
   const viaAlt = digits !== null && row.alt_mobile?.includes(digits) && !row.mobile.includes(digits)
   return (
-    <Link href={customerHref(row)} className="flex items-center gap-3 px-4 py-3 active:bg-muted">
+    <Link href={href} className="flex items-center gap-3 px-4 py-3 active:bg-muted">
       <div className="min-w-0 flex-1">
         <p className="truncate text-base font-semibold">{row.name}</p>
         <p className="text-sm text-muted-foreground tabular-nums">{`${formatMobile(row.mobile)} · #${row.customer_no}`}</p>

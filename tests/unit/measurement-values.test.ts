@@ -1,6 +1,9 @@
 import {
   displayValue,
   fromFormText,
+  parseSnapshot,
+  snapshotValues,
+  summarizeSnapshot,
   summarizeValues,
   toFormText,
   type FieldDef,
@@ -48,5 +51,21 @@ describe('measurement values', () => {
     }
     expect(summarizeValues(fields, values)).toBe('Chest 33½ · Seat 33½ · Collar type Chinese')
     expect(summarizeValues(fields, {})).toBe('')
+  })
+
+  it('reads the measurements frozen on an order item, with their old labels', () => {
+    const snapshot = parseSnapshot({
+      garment: 'Shirt',
+      fields: [
+        { id: 'chest', label: 'Chest', type: 'number', value: { v: 33.5, loose: true } },
+        { id: 'collar', label: 'Collar', type: 'choice', value: { c: 'Chinese' } },
+        { id: 'broken', label: 'Broken', type: 'colour', value: 1 },
+      ],
+    })
+    expect(snapshot?.fields.map((field) => field.id)).toEqual(['chest', 'collar'])
+    expect(summarizeSnapshot(snapshot!)).toBe('Chest 33½+ · Collar Chinese')
+    expect(snapshotValues(snapshot!)).toEqual({ chest: { v: 33.5, loose: true }, collar: { c: 'Chinese' } })
+    expect(parseSnapshot(null)).toBeNull()
+    expect(parseSnapshot({ fields: [] })).toBeNull()
   })
 })

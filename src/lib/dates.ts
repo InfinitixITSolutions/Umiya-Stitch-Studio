@@ -45,3 +45,12 @@ export function deliveryTone(deliveryIso: string, todayIsoDate: string): Deliver
   if (diff <= 2) return 'soon'
   return 'later'
 }
+
+/** "today", "tomorrow", "in 7 days", "2 days ago": how far a date is from today. */
+export function relativeDay(isoDate: string, todayIsoDate: string): string {
+  const days = differenceInCalendarDays(parseISO(isoDate), parseISO(todayIsoDate))
+  if (days === 0) return 'today'
+  if (days === 1) return 'tomorrow'
+  if (days === -1) return 'yesterday'
+  return days > 0 ? `in ${days} days` : `${-days} days ago`
+}

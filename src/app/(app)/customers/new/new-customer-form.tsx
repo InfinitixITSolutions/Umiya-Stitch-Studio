@@ -10,7 +10,14 @@ import { Label } from '@/components/ui/label'
 import { fail, NOT_SAVED_MESSAGE } from '@/lib/action-result'
 import { createCustomerAction, type NewCustomerResult } from '../actions'
 
-export function NewCustomerForm({ initialMobile, initialName }: { initialMobile: string; initialName: string }) {
+type Props = {
+  initialMobile: string
+  initialName: string
+  /** Added while booking an order: go on to the new order instead of the customer page. */
+  thenOrder: boolean
+}
+
+export function NewCustomerForm({ initialMobile, initialName, thenOrder }: Props) {
   const router = useRouter()
   // Controlled, so what was typed stays after a failed save.
   const [mobile, setMobile] = useState(initialMobile)
@@ -29,7 +36,8 @@ export function NewCustomerForm({ initialMobile, initialName }: { initialMobile:
 
     toast.success('Customer added')
     // Replace, so Back from the customer goes to the search, not to this filled-in form.
-    router.replace(`/customers/${result.data.accountId}?person=${result.data.personId}`)
+    const { accountId, personId } = result.data
+    router.replace(thenOrder ? `/orders/new?account=${accountId}&person=${personId}` : `/customers/${accountId}?person=${personId}`)
     // The page stays mounted in the background: start clean if it is opened again.
     setMobile(initialMobile)
     setName(initialName)
@@ -68,7 +76,7 @@ export function NewCustomerForm({ initialMobile, initialName }: { initialMobile:
               <p className="text-sm font-medium text-destructive">{fieldErrors.mobile}</p>
               {existingAccountId && (
                 <Link
-                  href={`/customers/${existingAccountId}`}
+                  href={thenOrder ? `/orders/new?account=${existingAccountId}` : `/customers/${existingAccountId}`}
                   className="shrink-0 rounded-lg px-3 py-2 font-semibold text-primary active:bg-primary/10"
                 >
                   Open

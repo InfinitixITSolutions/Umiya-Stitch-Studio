@@ -7,7 +7,10 @@ import { NewCustomerForm } from './new-customer-form'
 
 export const metadata: Metadata = { title: 'New customer · Umiya Stitch Studio' }
 
-/** Add a customer. Search sends ?mobile= (an unknown number) or ?name= (an unknown name) to prefill. */
+/**
+ * Add a customer. Search sends ?mobile= (an unknown number) or ?name= (an unknown name) to prefill,
+ * and ?then=order when the customer is being added to book an order.
+ */
 export default function NewCustomerPage({ searchParams }: PageProps<'/customers/new'>) {
   return (
     <>
@@ -24,8 +27,16 @@ async function PrefilledForm({ searchParams }: Pick<PageProps<'/customers/new'>,
   const mobile = typeof params.mobile === 'string' ? normalizeMobile(params.mobile) : null
   const initialMobile = mobile ? formatMobile(mobile) : ''
   const initialName = typeof params.name === 'string' ? params.name.trim().slice(0, 80) : ''
+  const thenOrder = params.then === 'order'
   // A different prefill is a fresh form (the page stays mounted between visits).
-  return <NewCustomerForm key={`${initialMobile}|${initialName}`} initialMobile={initialMobile} initialName={initialName} />
+  return (
+    <NewCustomerForm
+      key={`${initialMobile}|${initialName}|${thenOrder}`}
+      initialMobile={initialMobile}
+      initialName={initialName}
+      thenOrder={thenOrder}
+    />
+  )
 }
 
 function FormSkeleton() {
