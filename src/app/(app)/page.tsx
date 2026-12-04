@@ -1,13 +1,19 @@
+import { Suspense } from 'react'
+import { DueList, DueListSkeleton } from '@/components/due-list'
 import { BrandHeader } from '@/components/page-header'
-import { Input } from '@/components/ui/input'
+import { SearchBox } from '@/components/search-box'
 
-// Temporary home: replaced by the live search and due list in Task 9.
+/** Home: find a customer, and see what is due for delivery. */
 export default function Home() {
   return (
     <>
       <BrandHeader />
-      <main className="px-4 pb-6">
-        <Input type="search" aria-label="Search" placeholder="Search mobile, name or slip no." />
+      <main className="flex flex-col gap-6 px-4 pb-6">
+        <SearchBox autoFocus />
+        {/* The list reads the database as the signed-in user, so it streams in after the page shell. */}
+        <Suspense fallback={<DueListSkeleton />}>
+          <DueList />
+        </Suspense>
       </main>
     </>
   )

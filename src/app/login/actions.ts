@@ -2,7 +2,7 @@
 
 import { redirect, RedirectType } from 'next/navigation'
 import { z } from 'zod'
-import { fail, type ActionResult } from '@/lib/action-result'
+import { fail, fieldErrorsOf, type ActionResult } from '@/lib/action-result'
 import { createClient } from '@/server/supabase'
 
 const loginSchema = z.object({
@@ -18,11 +18,7 @@ function safeNext(value: FormDataEntryValue | null): string {
 
 export async function signIn(_prev: ActionResult<null> | null, form: FormData): Promise<ActionResult<null>> {
   const parsed = loginSchema.safeParse({ email: form.get('email'), password: form.get('password') })
-  if (!parsed.success) {
-    const fieldErrors: Record<string, string> = {}
-    for (const issue of parsed.error.issues) fieldErrors[String(issue.path[0])] ??= issue.message
-    return fail('Check the highlighted fields.', fieldErrors)
-  }
+  if (!parsed.success) return fail('Check the highlighted fields.', fieldErrorsOf(parsed.error.issues))
 
   const supabase = await createClient()
   const { error } = await supabase.auth.signInWithPassword(parsed.data)

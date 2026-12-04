@@ -15,18 +15,25 @@ export function balanceText(totalPaise: number, paidPaise: number): string {
   return 'Paid'
 }
 
+type Props = { className?: string } & (
+  | { totalPaise: number; paidPaise: number }
+  /** Total minus paid, when only that is known (negative means a refund is due). */
+  | { balancePaise: number }
+)
+
 /** What is left to pay on an order: amber while money is due, green when paid, red when the shop owes a refund. */
-export function BalanceBadge({ totalPaise, paidPaise, className }: { totalPaise: number; paidPaise: number; className?: string }) {
-  const { kind } = balanceLabel(totalPaise, paidPaise)
+export function BalanceBadge(props: Props) {
+  const [total, paid] = 'balancePaise' in props ? [props.balancePaise, 0] : [props.totalPaise, props.paidPaise]
+  const { kind } = balanceLabel(total, paid)
   return (
     <span
       className={cn(
         'inline-flex h-7 shrink-0 items-center rounded-full px-2.5 text-sm font-semibold whitespace-nowrap tabular-nums',
         TONE[kind],
-        className,
+        props.className,
       )}
     >
-      {balanceText(totalPaise, paidPaise)}
+      {balanceText(total, paid)}
     </span>
   )
 }

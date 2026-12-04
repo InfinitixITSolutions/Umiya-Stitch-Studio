@@ -2,6 +2,7 @@ import 'server-only'
 import { createServerClient } from '@supabase/ssr'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
+import { connection } from 'next/server'
 import { assertSupabaseEnv, supabaseAnonKey, supabaseUrl } from '@/lib/supabase-env'
 import type { Database } from '@/types/database'
 
@@ -14,6 +15,10 @@ export type DB = SupabaseClient<Database>
  */
 export async function createClient(): Promise<DB> {
   assertSupabaseEnv()
+  // Shop data is read when the page is opened, never while Next prefetches a link:
+  // it stays fresh, prefetching costs no database calls, and the client may read the
+  // clock (session expiry), which a prefetch render does not allow.
+  await connection()
   const cookieStore = await cookies()
   return createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
     cookies: {
