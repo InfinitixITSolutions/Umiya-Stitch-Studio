@@ -4,10 +4,14 @@ import { config as loadEnv } from 'dotenv'
 // E2E runs against the dev project named in .env.test.local (never prod, except the read-only smoke test).
 loadEnv({ path: '.env.test.local', quiet: true })
 
-const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:3000'
+const baseURL = process.env.E2E_BASE_URL || 'http://localhost:3000'
+// An https URL is a deployed app with the shop's real data, so only the read-only smoke test runs there.
+// It logs in by itself: no owner session is saved to disk, and no trace keeps the typed password.
+const deployed = baseURL.startsWith('https://')
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  ...(deployed ? { testMatch: '**/smoke-prod.spec.ts' } : { globalSetup: './tests/e2e/global-setup.ts' }),
   // One owner session and one shared dev database: run tests one after another.
   fullyParallel: false,
   workers: 1,
@@ -15,11 +19,10 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 10_000 },
   reporter: 'list',
-  globalSetup: './tests/e2e/global-setup.ts',
   use: {
     baseURL,
-    storageState: 'tests/e2e/.auth/owner.json',
-    trace: 'retain-on-failure',
+    storageState: deployed ? undefined : 'tests/e2e/.auth/owner.json',
+    trace: deployed ? 'off' : 'retain-on-failure',
   },
   projects: [
     {
