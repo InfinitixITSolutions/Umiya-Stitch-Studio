@@ -5,12 +5,32 @@ import type { DB } from '@/server/supabase'
 
 type BackupRun = { ran_at: string; ok: boolean }
 
-export type ShopSettings = {
+/** The shop's heading on the slip, and whether orders show Print and Share. */
+export type SlipSettings = {
   name: string
   address: string
   phone: string
   printEnabled: boolean
   shareEnabled: boolean
+}
+
+export async function getSlipSettings(db: DB): Promise<SlipSettings> {
+  const { data, error } = await db
+    .from('shop_settings')
+    .select('name, address, phone, print_enabled, share_enabled')
+    .eq('id', 1)
+    .single()
+  if (error) throw new Error(`Could not load the shop settings: ${error.message}`)
+  return {
+    name: data.name,
+    address: data.address,
+    phone: data.phone,
+    printEnabled: data.print_enabled,
+    shareEnabled: data.share_enabled,
+  }
+}
+
+export type ShopSettings = SlipSettings & {
   /** The slip number the next order gets. */
   nextSlipNo: number
   /** The latest backup run, and the latest one that worked (they differ after a failure). */
@@ -21,25 +41,15 @@ export type ShopSettings = {
 /** Everything the Settings page shows besides the garments. */
 export async function getShopSettings(db: DB): Promise<ShopSettings> {
   const [shop, slip, last, lastGood] = await Promise.all([
-    db.from('shop_settings').select('name, address, phone, print_enabled, share_enabled').eq('id', 1).single(),
+    getSlipSettings(db),
     db.rpc('next_slip_no'),
     db.from('backup_runs').select('ran_at, ok').order('ran_at', { ascending: false }).limit(1).maybeSingle(),
     db.from('backup_runs').select('ran_at, ok').eq('ok', true).order('ran_at', { ascending: false }).limit(1).maybeSingle(),
   ])
-  if (shop.error) throw new Error(`Could not load the shop settings: ${shop.error.message}`)
   if (slip.error) throw new Error(`Could not read the next slip number: ${slip.error.message}`)
   if (last.error || lastGood.error) throw new Error(`Could not load backups: ${(last.error ?? lastGood.error)?.message}`)
 
-  return {
-    name: shop.data.name,
-    address: shop.data.address,
-    phone: shop.data.phone,
-    printEnabled: shop.data.print_enabled,
-    shareEnabled: shop.data.share_enabled,
-    nextSlipNo: slip.data,
-    lastBackup: last.data,
-    lastGoodBackup: lastGood.data,
-  }
+  return { ...shop, nextSlipNo: slip.data, lastBackup: last.data, lastGoodBackup: lastGood.data }
 }
 
 export type SettingsGarment = { id: string; name: string; archived: boolean; fieldCount: number }

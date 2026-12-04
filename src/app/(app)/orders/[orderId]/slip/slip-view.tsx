@@ -1,0 +1,202 @@
+'use client'
+
+import { PrinterIcon, Share2Icon } from 'lucide-react'
+import { useId, useRef, useState, useTransition, type Ref } from 'react'
+import { toast } from 'sonner'
+import { SubmitButton } from '@/components/submit-button'
+import { Button } from '@/components/ui/button'
+import { formatFullDay } from '@/lib/dates'
+import { summarizeSnapshot } from '@/lib/measurement-values'
+import { formatMobile } from '@/lib/mobile'
+import { formatRupees } from '@/lib/money'
+import { shareSlip } from '@/lib/share-slip'
+import { cn } from '@/lib/utils'
+import type { OrderDetail, OrderItemDetail } from '@/server/orders'
+import type { SlipSettings } from '@/server/settings'
+
+type Props = { order: OrderDetail; shop: SlipSettings }
+
+const measurementsOf = (item: OrderItemDetail) => (item.snapshot ? summarizeSnapshot(item.snapshot) : '')
+
+/**
+ * The order as a paper slip, with Print and Share above it (each only when it is on in
+ * Settings) and "Include measurements" for a slip that goes to the karigar.
+ */
+export function SlipView({ order, shop }: Props) {
+  const checkboxId = useId()
+  const slipRef = useRef<HTMLElement>(null)
+  const [withMeasurements, setWithMeasurements] = useState(false)
+  const [sharing, startShare] = useTransition()
+  const hasMeasurements = order.items.some((item) => measurementsOf(item) !== '')
+
+  function share() {
+    const node = slipRef.current
+    if (!node) return
+    startShare(async () => {
+      try {
+        const how = await shareSlip(node, order.slipNo)
+        if (how === 'downloaded') toast.success(`Slip #${order.slipNo} saved as a picture`)
+      } catch (error) {
+        // Closing the share sheet is not a failure.
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        toast.error('Could not share the slip. Try again.')
+      }
+    })
+  }
+
+  return (
+    <>
+      {/* Printed on A5, the size of the paper slip book. */}
+      <style>{'@page { size: A5; margin: 8mm; }'}</style>
+      <div className="grid gap-3 print:hidden">
+        {hasMeasurements && (
+          <label htmlFor={checkboxId} className="flex min-h-12 items-center gap-3 rounded-xl border bg-card px-4 text-base font-medium">
+            <input
+              id={checkboxId}
+              type="checkbox"
+              checked={withMeasurements}
+              onChange={(event) => setWithMeasurements(event.target.checked)}
+              className="size-5 accent-primary"
+            />
+            Include measurements
+          </label>
+        )}
+        <div className={cn('grid gap-2', shop.printEnabled && shop.shareEnabled && 'grid-cols-2')}>
+          {shop.printEnabled && (
+            <Button type="button" size="lg" onClick={() => window.print()}>
+              <PrinterIcon aria-hidden />
+              Print
+            </Button>
+          )}
+          {shop.shareEnabled && (
+            <SubmitButton
+              type="button"
+              size="lg"
+              variant={shop.printEnabled ? 'outline' : 'default'}
+              pending={sharing}
+              onPress={share}
+            >
+              <Share2Icon aria-hidden />
+              Share
+            </SubmitButton>
+          )}
+        </div>
+      </div>
+      <SlipPaper ref={slipRef} order={order} shop={shop} withMeasurements={withMeasurements} />
+    </>
+  )
+}
+
+function SlipPaper({ ref, order, shop, withMeasurements }: Props & { ref: Ref<HTMLElement>; withMeasurements: boolean }) {
+  const names = [...new Set(order.items.map((item) => item.personName))]
+  const severalPeople = names.length > 1
+
+  return (
+    <section
+      ref={ref}
+      aria-label="Slip"
+      className="grid gap-4 rounded-xl border bg-white px-4 py-5 text-[15px] leading-snug text-black print:rounded-none print:border-0 print:p-0"
+    >
+      <header className="grid gap-0.5 text-center">
+        <p className="text-xl font-bold break-words">{shop.name}</p>
+        {shop.address && <p className="text-sm break-words whitespace-pre-line">{shop.address}</p>}
+        {shop.phone && <p className="text-sm tabular-nums">{shop.phone}</p>}
+      </header>
+
+      <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 border-y border-black/30 py-3">
+        <p className="text-lg font-bold tabular-nums">{`Slip #${order.slipNo}`}</p>
+        <p className="text-right text-sm">
+          Booked <span className="font-semibold whitespace-nowrap">{formatFullDay(order.bookingDate)}</span>
+        </p>
+        <div className="min-w-0">
+          <p className="font-semibold break-words">{names.join(', ')}</p>
+          <p className="text-sm tabular-nums">{formatMobile(order.mobile)}</p>
+        </div>
+        <p className="text-right text-sm">
+          Delivery <span className="font-semibold whitespace-nowrap">{formatFullDay(order.deliveryDate)}</span>
+        </p>
+      </div>
+
+      {order.status === 'cancelled' && <p className="text-center text-lg font-bold tracking-widest">CANCELLED</p>}
+
+      <table className="w-full table-fixed border-collapse text-left tabular-nums">
+        <thead>
+          <tr className="border-b border-black/30 text-sm">
+            <th className="py-1 font-semibold">Item</th>
+            <th className="w-10 py-1 text-right font-semibold">Qty</th>
+            <th className="w-[4.75rem] py-1 text-right font-semibold">Rate</th>
+            <th className="w-[5.5rem] py-1 text-right font-semibold">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {order.items.map((item) => {
+            const measurements = withMeasurements ? measurementsOf(item) : ''
+            return (
+              <ItemRows key={item.id} item={item} showPerson={severalPeople} measurements={measurements} />
+            )
+          })}
+        </tbody>
+      </table>
+
+      {/* Pushed right by the row, not by an auto margin: the shared picture keeps it that way. */}
+      <div className="flex justify-end">
+        <dl className="grid w-full max-w-64 gap-1 tabular-nums">
+          {order.adjustmentPaise !== 0 && (
+            <>
+              <Line label="Items" value={formatRupees(order.itemsPaise)} />
+              <Line
+                label={order.adjustmentPaise < 0 ? 'Discount' : 'Extra'}
+                value={order.adjustmentPaise < 0 ? `−${formatRupees(-order.adjustmentPaise)}` : formatRupees(order.adjustmentPaise)}
+              />
+            </>
+          )}
+          <Line label="Total" value={formatRupees(order.totalPaise)} strong />
+          <Line label="Paid" value={formatRupees(order.paidPaise)} />
+          {order.balancePaise > 0 && <Line label="Remaining" value={formatRupees(order.balancePaise)} big />}
+          {order.balancePaise < 0 && <Line label="Refund due" value={formatRupees(-order.balancePaise)} big />}
+          {order.balancePaise === 0 && <Line label="Paid in full" value="" big />}
+        </dl>
+      </div>
+
+      {order.notes && (
+        <p className="border-t border-black/30 pt-3 text-sm break-words whitespace-pre-line">
+          <span className="font-semibold">Notes: </span>
+          {order.notes}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function ItemRows({ item, showPerson, measurements }: { item: OrderItemDetail; showPerson: boolean; measurements: string }) {
+  const details = [showPerson && item.personName, item.notes].filter(Boolean).join(' · ')
+  return (
+    <>
+      <tr className={cn('align-top', !measurements && 'border-b border-black/10')}>
+        <td className="py-1.5 pr-2">
+          <p className="font-semibold break-words">{item.name}</p>
+          {details && <p className="text-sm break-words">{details}</p>}
+        </td>
+        <td className="py-1.5 text-right">{item.qty}</td>
+        <td className="py-1.5 text-right">{formatRupees(item.ratePaise)}</td>
+        <td className="py-1.5 text-right font-semibold">{formatRupees(item.qty * item.ratePaise)}</td>
+      </tr>
+      {measurements && (
+        <tr className="border-b border-black/10">
+          <td colSpan={4} className="pb-1.5 text-sm break-words">
+            {measurements}
+          </td>
+        </tr>
+      )}
+    </>
+  )
+}
+
+function Line({ label, value, strong = false, big = false }: { label: string; value: string; strong?: boolean; big?: boolean }) {
+  return (
+    <div className={cn('flex justify-between gap-4', (strong || big) && 'font-semibold', big && 'text-lg font-bold')}>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  )
+}

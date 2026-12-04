@@ -9,7 +9,7 @@ import { Toaster } from '@/components/ui/sonner'
 export default function AppLayout({ children }: LayoutProps<'/'>) {
   return (
     <>
-      <div className="mx-auto flex w-full max-w-md flex-1 flex-col">{children}</div>
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col print:max-w-none">{children}</div>
       {/* The bar reads the URL, which inner pages only know at request time. */}
       <Suspense fallback={null}>
         <BottomNav />

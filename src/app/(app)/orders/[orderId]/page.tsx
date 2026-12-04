@@ -1,10 +1,11 @@
-import { ChevronDownIcon, RulerIcon } from 'lucide-react'
+import { ChevronDownIcon, PrinterIcon, RulerIcon } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { BalanceBadge } from '@/components/balance-badge'
 import { PageHeader } from '@/components/page-header'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { deliveryTone, formatDay, relativeDay, shopDateOf, todayIso } from '@/lib/dates'
 import { displayValue, summarizeSnapshot, type Snapshot } from '@/lib/measurement-values'
@@ -13,6 +14,7 @@ import { formatRupees } from '@/lib/money'
 import { isLocked } from '@/lib/order-status'
 import { cn } from '@/lib/utils'
 import { getOrder, type OrderDetail, type OrderItemDetail } from '@/server/orders'
+import { getSlipSettings, type SlipSettings } from '@/server/settings'
 import { createClient } from '@/server/supabase'
 import { DeliveredSwitch } from './delivered-switch'
 import { OrderBar } from './order-bar'
@@ -41,7 +43,7 @@ const TONE_CLASS = { overdue: 'text-destructive', today: 'text-amber-700', soon:
 async function Order({ params }: Pick<Props, 'params'>) {
   const { orderId } = await params
   const db = await createClient()
-  const order = await getOrder(db, orderId)
+  const [order, slip] = await Promise.all([getOrder(db, orderId), getSlipSettings(db)])
   if (!order) notFound()
 
   const today = todayIso()
@@ -129,6 +131,15 @@ async function Order({ params }: Pick<Props, 'params'>) {
           <PaymentList payments={order.payments} />
         </section>
 
+        {!cancelled && (slip.printEnabled || slip.shareEnabled) && (
+          <Button asChild variant="outline" size="lg">
+            <Link href={`/orders/${order.orderId}/slip`}>
+              <PrinterIcon aria-hidden />
+              {slipLinkLabel(slip)}
+            </Link>
+          </Button>
+        )}
+
         {order.notes && (
           <section aria-label="Notes" className="grid gap-2">
             <h2 className="px-1 text-base font-semibold">Notes</h2>
@@ -195,6 +206,12 @@ function Measurements({ snapshot }: { snapshot: Snapshot }) {
       </dl>
     </details>
   )
+}
+
+/** The slip button says what it offers: only what is switched on in Settings. */
+function slipLinkLabel({ printEnabled, shareEnabled }: SlipSettings): string {
+  if (printEnabled && shareEnabled) return 'Print / Share'
+  return printEnabled ? 'Print slip' : 'Share slip'
 }
 
 function uniquePeople(order: OrderDetail): { id: string; name: string }[] {

@@ -140,3 +140,9 @@
 @utility pb-safe {
   padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
 }
+/* Toasts are for the screen: never on a printed slip. */
+@media print {
+  [data-sonner-toaster] {
+    display: none !important;
+  }
+}

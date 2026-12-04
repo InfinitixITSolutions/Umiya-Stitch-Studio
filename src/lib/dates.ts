@@ -25,6 +25,11 @@ export function formatDay(isoDate: string): string {
   return format(parseISO(isoDate), 'EEE, d MMM')
 }
 
+/** "2026-12-10" → "Thu, 10 Dec 2026", for the printed slip. */
+export function formatFullDay(isoDate: string): string {
+  return format(parseISO(isoDate), 'EEE, d MMM yyyy')
+}
+
 /** "2026-12-10" → "10 Dec", or "10 Dec 2025" when not in the current year. */
 export function formatShortDate(isoDate: string, todayIsoDate: string = todayIso()): string {
   const sameYear = isoDate.slice(0, 4) === todayIsoDate.slice(0, 4)

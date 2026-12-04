@@ -1,7 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { createCustomer, itemLine, randomCustomer } from './helpers'
-
-const next = (page: Page) => page.getByRole('button', { name: 'Next', exact: true }).click()
+import { bookOrder } from './helpers'
 
 /** The order page's money summary, with the big "₹X due" badge. */
 const amount = (page: Page) => page.getByRole('region', { name: 'Amount' })
@@ -10,25 +8,6 @@ const statusStep = (page: Page, name: string) =>
 const itemCard = (page: Page, name: string) =>
   page.getByRole('region', { name: 'Items' }).getByRole('group', { name, exact: true })
 const editLink = (page: Page) => page.getByRole('link', { name: 'Edit', exact: true })
-
-/** Books Shirt ×2 at ₹800 and a Pant at ₹1,200 (₹2,800) with a ₹1,000 advance, for a new customer. */
-async function bookOrder(page: Page) {
-  const customer = randomCustomer('E2E Pay')
-  await createCustomer(page, customer)
-  await page.getByRole('link', { name: `New order for ${customer.name}` }).click()
-  await page.getByRole('button', { name: 'Shirt', exact: true }).click()
-  await itemLine(page, 'Shirt').getByRole('button', { name: 'Increase quantity' }).click()
-  await itemLine(page, 'Shirt').getByRole('textbox', { name: 'Rate' }).fill('800')
-  await page.getByRole('button', { name: 'Pant', exact: true }).click()
-  await itemLine(page, 'Pant').getByRole('textbox', { name: 'Rate' }).fill('1200')
-  await next(page)
-  await next(page)
-  await page.getByRole('button', { name: '+7 days' }).click()
-  await page.getByRole('textbox', { name: 'Advance paid' }).fill('1000')
-  await page.getByRole('button', { name: 'Save order' }).click()
-  await expect(page.getByRole('heading', { name: /^Slip #\d+$/ })).toBeVisible()
-  return { customer, orderPath: new URL(page.url()).pathname }
-}
 
 /** Opens "Add payment", types the amount (and method), saves, and waits for the sheet to close. */
 async function addPayment(page: Page, rupees: string, method?: string) {

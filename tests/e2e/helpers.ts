@@ -59,3 +59,24 @@ export async function saveMeasurements(page: Page, garment: string, values: Reco
 
 /** On a new or edit order page: the line for one item, e.g. "Shirt". */
 export const itemLine = (page: Page, name: string) => page.getByRole('group', { name, exact: true })
+
+const next = (page: Page) => page.getByRole('button', { name: 'Next', exact: true }).click()
+
+/** Books Shirt ×2 at ₹800 and a Pant at ₹1,200 (₹2,800) with a ₹1,000 advance, for a new customer. */
+export async function bookOrder(page: Page) {
+  const customer = randomCustomer('E2E Pay')
+  await createCustomer(page, customer)
+  await page.getByRole('link', { name: `New order for ${customer.name}` }).click()
+  await page.getByRole('button', { name: 'Shirt', exact: true }).click()
+  await itemLine(page, 'Shirt').getByRole('button', { name: 'Increase quantity' }).click()
+  await itemLine(page, 'Shirt').getByRole('textbox', { name: 'Rate' }).fill('800')
+  await page.getByRole('button', { name: 'Pant', exact: true }).click()
+  await itemLine(page, 'Pant').getByRole('textbox', { name: 'Rate' }).fill('1200')
+  await next(page)
+  await next(page)
+  await page.getByRole('button', { name: '+7 days' }).click()
+  await page.getByRole('textbox', { name: 'Advance paid' }).fill('1000')
+  await page.getByRole('button', { name: 'Save order' }).click()
+  await expect(page.getByRole('heading', { name: /^Slip #\d+$/ })).toBeVisible()
+  return { customer, orderPath: new URL(page.url()).pathname }
+}
