@@ -3,6 +3,8 @@
  * (also typed as "1/2", ".5" or the Gujarati "॥") and an optional "+" that
  * marks the piece as loose. Example: 19½+ = 19.5, loose.
  */
+import { toAsciiDigits } from './digits'
+
 export type MeasureValue = { v: number; loose: boolean }
 
 export const FRACTION_CHIPS = ['¼', '½', '¾'] as const
@@ -14,14 +16,6 @@ export const MAX_MEASURE = 200
 
 const GLYPH_VALUE: Record<string, number> = { '¼': 0.25, '½': 0.5, '¾': 0.75, '॥': 0.5 }
 const VALUE_GLYPH: Record<number, FractionChip> = { 0.25: '¼', 0.5: '½', 0.75: '¾' }
-
-/** Gujarati (૦–૯) and Devanagari (०–९) digits are read as 0–9. */
-function toAsciiDigits(s: string): string {
-  return s.replace(/[૦-૯०-९]/g, (d) => {
-    const code = d.charCodeAt(0)
-    return String(code >= 0x0ae6 ? code - 0x0ae6 : code - 0x0966)
-  })
-}
 
 function splitLoose(input: string): { body: string; loose: boolean } {
   const s = toAsciiDigits(input).trim()
