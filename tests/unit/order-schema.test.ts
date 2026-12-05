@@ -132,10 +132,9 @@ describe('drafts', () => {
 })
 
 describe('step checks', () => {
-  it('asks for a garment, rates and names before measurements', () => {
+  it('asks for a garment and names, but not rates, before measurements', () => {
     expect(itemsStepErrors(draftWith({}))).toEqual({ items: 'Add at least one garment' })
     expect(itemsStepErrors(draftWith({ items: [{ ...shirtItem, ratePaise: null }, { ...otherItem, itemName: '  ' }] }))).toEqual({
-      'items.0.ratePaise': 'Enter the rate',
       'items.1.itemName': 'Name the item, e.g. Alteration',
     })
     expect(itemsStepErrors(draftWith({ items: [shirtItem, otherItem] }))).toEqual({})

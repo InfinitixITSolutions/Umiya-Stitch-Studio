@@ -5,7 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { formatMobile, normalizeMobile } from '@/lib/mobile'
 import { NewCustomerForm } from './new-customer-form'
 
-export const metadata: Metadata = { title: 'New customer · Umiya Stitch Studio' }
+export const metadata: Metadata = { title: 'New customer · Umiya Cutpiece' }
 
 /**
  * Add a customer. Search sends ?mobile= (an unknown number) or ?name= (an unknown name) to prefill,

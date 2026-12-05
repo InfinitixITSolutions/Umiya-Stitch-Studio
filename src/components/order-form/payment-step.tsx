@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { addDaysIso, formatDay, relativeDay } from '@/lib/dates'
-import { balanceLabel, formatRupees } from '@/lib/money'
+import { balanceLabel, formatRupees, isUnpriced } from '@/lib/money'
 import { signedAdjustment, type FormErrors, type OrderDraft } from '@/lib/order-draft'
 import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS, type OrderTotals } from '@/lib/order-schema'
 import { cn } from '@/lib/utils'
@@ -43,6 +43,7 @@ export function PaymentStep({ formId, headingRef, mode, draft, today, lines, tot
     notes: `${formId}-notes`,
   }
   const adjustment = signedAdjustment(draft)
+  const unpriced = isUnpriced(totals.totalPaise)
   const balance = balanceLabel(totals.totalPaise, paidPaise)
 
   return (
@@ -179,13 +180,15 @@ export function PaymentStep({ formId, headingRef, mode, draft, today, lines, tot
               value={`${adjustment < 0 ? '−' : '+'}${formatRupees(Math.abs(adjustment))}`}
             />
           )}
-          <SummaryRow strong label="Total" value={formatRupees(totals.totalPaise)} />
+          <SummaryRow strong label="Total" value={unpriced ? 'Not set yet' : formatRupees(totals.totalPaise)} />
           <SummaryRow label={mode === 'edit' ? 'Paid so far' : 'Advance'} value={formatRupees(paidPaise)} />
-          <SummaryRow
-            strong
-            label={balance.kind === 'refund' ? 'Refund due' : 'Remaining'}
-            value={formatRupees(balance.amountPaise)}
-          />
+          {!unpriced && (
+            <SummaryRow
+              strong
+              label={balance.kind === 'refund' ? 'Refund due' : 'Remaining'}
+              value={formatRupees(balance.amountPaise)}
+            />
+          )}
         </dl>
       </section>
     </div>

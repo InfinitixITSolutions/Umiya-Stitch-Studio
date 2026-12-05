@@ -29,6 +29,9 @@ export function paiseToInput(paise: number | null): string {
   return rest ? `${rupees}.${String(rest).padStart(2, '0')}` : String(rupees)
 }
 
+/** An order whose rates are not filled in yet has a total of ₹0: the price is set later, once the measuring is done. */
+export const isUnpriced = (totalPaise: number) => totalPaise === 0
+
 export type Balance = { kind: 'due' | 'paid' | 'refund'; amountPaise: number }
 
 /** What is left on an order: money still due, fully paid, or a refund owed to the customer. */

@@ -9,7 +9,7 @@ import { getSlipSettings } from '@/server/settings'
 import { getDb } from '@/server/db'
 import { SlipView } from './slip-view'
 
-export const metadata: Metadata = { title: 'Slip · Umiya Stitch Studio' }
+export const metadata: Metadata = { title: 'Slip · Umiya Cutpiece' }
 
 type Props = PageProps<'/orders/[orderId]/slip'>
 

@@ -3,9 +3,9 @@ import type { MetadataRoute } from 'next'
 /** Lets the shop add the app to the phone's home screen; it then opens full screen, like an app. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Umiya Stitch Studio',
+    name: 'Umiya Cutpiece',
     short_name: 'Umiya',
-    description: 'Orders and measurements for Umiya Stitch Studio, Rajkot',
+    description: 'Orders and measurements for Umiya Cutpiece, Rajkot',
     id: '/',
     start_url: '/',
     scope: '/',

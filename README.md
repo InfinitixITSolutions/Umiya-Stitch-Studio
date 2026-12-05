@@ -1,6 +1,6 @@
-# Umiya Stitch Studio
+# Umiya Cutpiece
 
-Order and measurement app for Umiya Stitch Studio (tailor shop, Rajkot).
+Order and measurement app for Umiya Cutpiece (tailor shop, Rajkot).
 
 Mobile-first web app, added to the phone's home screen. Data in Neon (Postgres); the owner logs in with an email and password kept in the same database.
 

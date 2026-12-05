@@ -12,8 +12,9 @@ vi.mock('@/lib/share-slip', () => ({ shareSlip }))
 beforeEach(() => vi.clearAllMocks())
 
 const shop: SlipSettings = {
-  name: 'Umiya Stitch Studio',
+  name: 'Umiya Cutpiece',
   address: 'Gundawadi Main Road, Rajkot',
+  logo: null,
   phone: '98898 34334',
   printEnabled: true,
   shareEnabled: true,
@@ -59,10 +60,18 @@ function order(over: Partial<OrderDetail> = {}): OrderDetail {
 
 const slip = () => screen.getByRole('region', { name: 'Slip' })
 
+it('shows the logo above the shop name only when there is one', () => {
+  const { rerender } = render(<SlipView order={order()} shop={shop} />)
+  expect(document.querySelector('section[aria-label="Slip"] img')).toBeNull()
+
+  rerender(<SlipView order={order()} shop={{ ...shop, logo: 'data:image/png;base64,AAAA' }} />)
+  expect(document.querySelector('section[aria-label="Slip"] img')).toHaveAttribute('src', 'data:image/png;base64,AAAA')
+})
+
 it('shows the slip as on paper: shop, slip number, dates, items and what is left to pay', () => {
   render(<SlipView order={order()} shop={shop} />)
 
-  expect(slip()).toHaveTextContent('Umiya Stitch Studio')
+  expect(slip()).toHaveTextContent('Umiya Cutpiece')
   expect(slip()).toHaveTextContent('Gundawadi Main Road, Rajkot')
   expect(slip()).toHaveTextContent('Slip #1745')
   expect(slip()).toHaveTextContent('Booked Thu, 3 Dec 2026')

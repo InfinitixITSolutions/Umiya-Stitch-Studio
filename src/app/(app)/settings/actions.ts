@@ -14,6 +14,7 @@ import {
 import {
   fieldInputSchema,
   garmentNameSchema,
+  logoSchema,
   SETTINGS_MESSAGES,
   shopSchema,
   slipStartSchema,
@@ -52,6 +53,19 @@ export async function saveShopAction(input: ShopInput): Promise<ActionResult<nul
     [parsed.data.name, parsed.data.address, parsed.data.phone],
   )
   if (error || data.length === 0) return notSaved('save shop', error)
+  refresh()
+  return ok(null)
+}
+
+/** The shop's logo, as a data URL from the phone, or null to remove it. It shows at the top of the slip. */
+export async function saveLogoAction(logo: string | null): Promise<ActionResult<null>> {
+  const parsed = logoSchema.safeParse(logo)
+  if (!parsed.success) return fail(SETTINGS_MESSAGES.logo)
+  const db = await signedIn()
+  if (!db) return fail(LOGGED_OUT_MESSAGE)
+
+  const { data, error } = await db.attempt('update public.shop_settings set logo = $1, updated_at = now() where id = 1 returning id', [parsed.data])
+  if (error || data.length === 0) return notSaved('save logo', error)
   refresh()
   return ok(null)
 }

@@ -52,7 +52,7 @@ async function readAll(db: DB, table: BackupTable): Promise<Row[]> {
 
 async function toWorkbook(tables: Record<BackupTable, Row[]>): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook()
-  workbook.creator = 'Umiya Stitch Studio'
+  workbook.creator = 'Umiya Cutpiece'
   workbook.created = new Date()
   for (const table of BACKUP_TABLES) {
     const rows = tables[table]
@@ -65,9 +65,14 @@ async function toWorkbook(tables: Record<BackupTable, Row[]>): Promise<Buffer> {
   return Buffer.from(await workbook.xlsx.writeBuffer())
 }
 
+/** A spreadsheet cell holds at most 32,767 letters. */
+const MAX_CELL_CHARS = 32_000
+
 /** Measurements and other JSON go in as text; everything else as it is. */
 function cellValue(value: unknown): string | number | boolean | null {
   if (value === null || value === undefined) return null
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value
+  // The logo is a long picture text: the JSON backup has all of it.
+  if (typeof value === 'string') return value.length > MAX_CELL_CHARS ? '(too long for a spreadsheet, see the JSON backup)' : value
+  if (typeof value === 'number' || typeof value === 'boolean') return value
   return JSON.stringify(value)
 }

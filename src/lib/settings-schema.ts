@@ -34,6 +34,7 @@ export const SETTINGS_MESSAGES = {
   restoreGarmentTaken: 'A garment in use has the same name. Rename one of them first.',
   restoreFieldTaken: 'A field in use has the same label. Rename one of them first.',
   slipStart: 'Enter a slip number',
+  logo: 'This picture cannot be used. Choose a PNG or JPG.',
 } as const
 
 export const shopSchema = z.object({
@@ -42,6 +43,14 @@ export const shopSchema = z.object({
   phone: z.string().trim().max(40, SETTINGS_MESSAGES.phone),
 })
 export type ShopInput = z.infer<typeof shopSchema>
+
+/** The logo as the app saves it: a small PNG, JPEG or WebP picture as a data URL, or null for no logo. */
+export const MAX_LOGO_CHARS = 300_000
+export const logoSchema = z
+  .string()
+  .max(MAX_LOGO_CHARS, SETTINGS_MESSAGES.logo)
+  .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, SETTINGS_MESSAGES.logo)
+  .nullable()
 
 export const garmentNameSchema = z
   .string()

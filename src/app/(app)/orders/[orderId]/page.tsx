@@ -10,7 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { deliveryTone, formatDay, relativeDay, shopDateOf, todayIso } from '@/lib/dates'
 import { displayValue, summarizeSnapshot, type Snapshot } from '@/lib/measurement-values'
 import { formatMobile } from '@/lib/mobile'
-import { formatRupees } from '@/lib/money'
+import { formatRupees, isUnpriced } from '@/lib/money'
 import { isLocked } from '@/lib/order-status'
 import { cn } from '@/lib/utils'
 import { getOrder, type OrderDetail, type OrderItemDetail } from '@/server/orders'
@@ -22,7 +22,7 @@ import { OrderMenu } from './order-menu'
 import { PaymentList } from './payment-list'
 import { StatusStepper } from './status-stepper'
 
-export const metadata: Metadata = { title: 'Order · Umiya Stitch Studio' }
+export const metadata: Metadata = { title: 'Order · Umiya Cutpiece' }
 
 type Props = PageProps<'/orders/[orderId]'>
 
@@ -102,7 +102,7 @@ async function Order({ params }: Pick<Props, 'params'>) {
 
         <section aria-label="Amount" className="flex items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
           <div className="grid min-w-0 gap-0.5">
-            <p className="font-semibold tabular-nums">{`Total ${formatRupees(order.totalPaise)}`}</p>
+            <p className="font-semibold tabular-nums">{isUnpriced(order.totalPaise) ? 'Amount not set yet' : `Total ${formatRupees(order.totalPaise)}`}</p>
             <p className="text-sm text-muted-foreground tabular-nums">{`Paid ${formatRupees(order.paidPaise)}`}</p>
             {order.adjustmentPaise !== 0 && (
               <p className="text-sm text-muted-foreground">
@@ -148,14 +148,14 @@ async function Order({ params }: Pick<Props, 'params'>) {
         )}
       </main>
 
-      {!cancelled && <OrderBar orderId={order.orderId} duePaise={Math.max(order.balancePaise, 0)} canEdit={editable} />}
+      {!cancelled && <OrderBar orderId={order.orderId} duePaise={Math.max(order.balancePaise, 0)} unpriced={isUnpriced(order.totalPaise)} canEdit={editable} />}
     </>
   )
 }
 
 /** One piece (or line) of the order: what it is, its price, its measurements, and whether it has gone. */
 function ItemCard({ item, showPerson, canDeliver }: { item: OrderItemDetail; showPerson: boolean; canDeliver: boolean }) {
-  const details = [showPerson && item.personName, item.qty > 1 && `${item.qty} × ${formatRupees(item.ratePaise)}`].filter(Boolean)
+  const details = [showPerson && item.personName, item.qty > 1 && item.ratePaise > 0 && `${item.qty} × ${formatRupees(item.ratePaise)}`].filter(Boolean)
   const hasMeasurements = item.snapshot !== null && summarizeSnapshot(item.snapshot) !== ''
 
   return (
@@ -169,7 +169,7 @@ function ItemCard({ item, showPerson, canDeliver }: { item: OrderItemDetail; sho
           {item.name}
           {item.qty > 1 && <span className="tabular-nums">{` ×${item.qty}`}</span>}
         </p>
-        <p className="shrink-0 font-semibold tabular-nums">{formatRupees(item.qty * item.ratePaise)}</p>
+        <p className="shrink-0 font-semibold tabular-nums">{item.ratePaise === 0 ? 'Not set' : formatRupees(item.qty * item.ratePaise)}</p>
       </div>
       {details.length > 0 && <p className="-mt-1 text-sm text-muted-foreground tabular-nums">{details.join(' · ')}</p>}
       {item.notes && <p className="text-sm">{item.notes}</p>}

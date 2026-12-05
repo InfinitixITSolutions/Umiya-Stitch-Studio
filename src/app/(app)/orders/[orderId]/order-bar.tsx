@@ -31,12 +31,14 @@ type Props = {
   orderId: string
   /** What is left to pay (0 when paid or overpaid): the Add payment sheet starts with it. */
   duePaise: number
+  /** No rates yet: nothing is due, but an advance can still be taken. */
+  unpriced?: boolean
   /** Edit shows only while the order can be edited. */
   canEdit: boolean
 }
 
 /** The bar at the bottom of the order page: Edit, and + Add payment with its sheet. */
-export function OrderBar({ orderId, duePaise, canEdit }: Props) {
+export function OrderBar({ orderId, duePaise, unpriced = false, canEdit }: Props) {
   const [open, setOpen] = useState(false)
   // Each opening is a fresh form, with what is due now and today's date.
   const [opening, setOpening] = useState(0)
@@ -62,14 +64,14 @@ export function OrderBar({ orderId, duePaise, canEdit }: Props) {
           Add payment
         </Button>
       </div>
-      <AddPaymentSheet key={opening} open={open} onOpenChange={setOpen} orderId={orderId} duePaise={duePaise} />
+      <AddPaymentSheet key={opening} open={open} onOpenChange={setOpen} orderId={orderId} duePaise={duePaise} unpriced={unpriced} />
     </div>
   )
 }
 
-type SheetProps = { open: boolean; onOpenChange: (open: boolean) => void; orderId: string; duePaise: number }
+type SheetProps = { open: boolean; onOpenChange: (open: boolean) => void; orderId: string; duePaise: number; unpriced: boolean }
 
-function AddPaymentSheet({ open, onOpenChange, orderId, duePaise }: SheetProps) {
+function AddPaymentSheet({ open, onOpenChange, orderId, duePaise, unpriced }: SheetProps) {
   const formId = useId()
   const ids = { amount: `${formId}-amount`, method: `${formId}-method`, paidOn: `${formId}-paid-on`, note: `${formId}-note` }
   const amountRef = useRef<HTMLInputElement>(null)
@@ -82,7 +84,7 @@ function AddPaymentSheet({ open, onOpenChange, orderId, duePaise }: SheetProps) 
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saving, startSave] = useTransition()
 
-  const overPaise = amountPaise !== null ? amountPaise - duePaise : 0
+  const overPaise = amountPaise !== null && !unpriced ? amountPaise - duePaise : 0
   const clearError = (field: string) =>
     setErrors((current) => {
       if (!(field in current)) return current
@@ -126,7 +128,11 @@ function AddPaymentSheet({ open, onOpenChange, orderId, duePaise }: SheetProps) 
           <DrawerHeader>
             <DrawerTitle className="text-lg font-semibold">Add payment</DrawerTitle>
             <DrawerDescription className="text-base">
-              {duePaise > 0 ? `${formatRupees(duePaise)} is due on this order.` : 'Nothing is due on this order.'}
+              {unpriced
+                ? 'The amount is not set yet. You can still take an advance.'
+                : duePaise > 0
+                  ? `${formatRupees(duePaise)} is due on this order.`
+                  : 'Nothing is due on this order.'}
             </DrawerDescription>
           </DrawerHeader>
 
