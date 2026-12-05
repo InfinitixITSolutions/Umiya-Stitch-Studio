@@ -195,6 +195,9 @@ it('has a separate measurement sheet to print, only when there are measurements'
 
   const sheet = screen.getByRole('region', { name: 'Measurement sheet' })
   expect(sheet).toHaveTextContent('Slip #1745')
+  // The same shop heading as the bill: name, address and phone.
+  expect(sheet).toHaveTextContent('Gundawadi Main Road, Rajkot')
+  expect(sheet).toHaveTextContent('98898 34334')
   expect(within(sheet).getByText('Length')).toBeInTheDocument()
   expect(within(sheet).getByText('38½+')).toBeInTheDocument()
   // Pant has no measurements, so it has no block; no prices are on this sheet.

@@ -215,7 +215,9 @@ function MeasurementSheet({ ref, order, shop }: Props & { ref: Ref<HTMLElement> 
         {/* eslint-disable-next-line @next/next/no-img-element -- a small saved picture (data URL), nothing to optimise */}
         {shop.logo && <img src={shop.logo} alt="" className="mb-1 max-h-12 w-auto max-w-32 object-contain" />}
         <p className="text-xl font-bold wrap-anywhere">{shop.name}</p>
-        <p className="text-sm font-semibold tracking-wide uppercase">Measurements</p>
+        {shop.address && <p className="text-sm wrap-anywhere whitespace-pre-line">{shop.address}</p>}
+        {shop.phone && <p className="text-sm tabular-nums">{shop.phone}</p>}
+        <p className="mt-1 text-sm font-semibold tracking-wide uppercase">Measurements</p>
       </header>
 
       <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 border-y border-black/30 py-3">
