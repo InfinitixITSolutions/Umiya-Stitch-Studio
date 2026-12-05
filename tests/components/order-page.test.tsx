@@ -82,8 +82,8 @@ describe('Add payment', () => {
 })
 
 describe('StatusStepper', () => {
-  const stepper = (status: 'booked' | 'ready' | 'delivered', duePaise = 0) => (
-    <StatusStepper orderId={ORDER} slipNo={1750} status={status} duePaise={duePaise} deliveredOn={null} />
+  const stepper = (status: 'booked' | 'ready' | 'delivered', duePaise = 0, unpriced = false) => (
+    <StatusStepper orderId={ORDER} slipNo={1750} status={status} duePaise={duePaise} unpriced={unpriced} deliveredOn={null} />
   )
 
   it('moves the order on with one tap', async () => {
@@ -106,6 +106,30 @@ describe('StatusStepper', () => {
     await user.click(screen.getByRole('button', { name: 'Delivered' }))
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Slip #1750 delivered. ₹1,300 is still due.'))
+  })
+
+  it('asks before delivering an order with no amount, because it cannot be edited afterwards', async () => {
+    actions.setStatusAction.mockResolvedValue({ ok: true, data: null })
+    const user = userEvent.setup()
+    render(stepper('ready', 0, true))
+
+    await user.click(screen.getByRole('button', { name: 'Delivered' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Deliver without an amount?' })
+    expect(actions.setStatusAction).not.toHaveBeenCalled()
+    await user.click(within(sheet).getByRole('button', { name: 'Deliver anyway' }))
+
+    await waitFor(() => expect(actions.setStatusAction).toHaveBeenCalledWith(ORDER, 'delivered'))
+  })
+
+  it('does not ask about the amount when moving to Ready', async () => {
+    actions.setStatusAction.mockReturnValue(stillSaving())
+    const user = userEvent.setup()
+    render(stepper('booked', 0, true))
+
+    await user.click(screen.getByRole('button', { name: 'Ready' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(actions.setStatusAction).toHaveBeenCalledWith(ORDER, 'ready')
   })
 
   it('asks before undoing a delivery', async () => {

@@ -124,8 +124,8 @@ function SlipPaper({ ref, order, shop, withMeasurements }: Props & { ref: Ref<HT
       <header className="grid justify-items-center gap-0.5 text-center">
         {/* eslint-disable-next-line @next/next/no-img-element -- a small saved picture (data URL), nothing to optimise */}
         {shop.logo && <img src={shop.logo} alt="" className="mb-1 max-h-16 w-auto max-w-40 object-contain" />}
-        <p className="text-xl font-bold break-words">{shop.name}</p>
-        {shop.address && <p className="text-sm break-words whitespace-pre-line">{shop.address}</p>}
+        <p className="text-xl font-bold wrap-anywhere">{shop.name}</p>
+        {shop.address && <p className="text-sm wrap-anywhere whitespace-pre-line">{shop.address}</p>}
         {shop.phone && <p className="text-sm tabular-nums">{shop.phone}</p>}
       </header>
 
@@ -135,7 +135,7 @@ function SlipPaper({ ref, order, shop, withMeasurements }: Props & { ref: Ref<HT
           Booked <span className="font-semibold whitespace-nowrap">{formatFullDay(order.bookingDate)}</span>
         </p>
         <div className="min-w-0">
-          <p className="font-semibold break-words">{names.join(', ')}</p>
+          <p className="font-semibold wrap-anywhere">{names.join(', ')}</p>
           <p className="text-sm tabular-nums">{formatMobile(order.mobile)}</p>
         </div>
         <p className="text-right text-sm">
@@ -185,7 +185,7 @@ function SlipPaper({ ref, order, shop, withMeasurements }: Props & { ref: Ref<HT
       </div>
 
       {order.notes && (
-        <p className="border-t border-black/30 pt-3 text-sm break-words whitespace-pre-line">
+        <p className="border-t border-black/30 pt-3 text-sm wrap-anywhere whitespace-pre-line">
           <span className="font-semibold">Notes: </span>
           {order.notes}
         </p>
@@ -214,7 +214,7 @@ function MeasurementSheet({ ref, order, shop }: Props & { ref: Ref<HTMLElement> 
       <header className="grid justify-items-center gap-0.5 text-center">
         {/* eslint-disable-next-line @next/next/no-img-element -- a small saved picture (data URL), nothing to optimise */}
         {shop.logo && <img src={shop.logo} alt="" className="mb-1 max-h-12 w-auto max-w-32 object-contain" />}
-        <p className="text-xl font-bold break-words">{shop.name}</p>
+        <p className="text-xl font-bold wrap-anywhere">{shop.name}</p>
         <p className="text-sm font-semibold tracking-wide uppercase">Measurements</p>
       </header>
 
@@ -224,7 +224,7 @@ function MeasurementSheet({ ref, order, shop }: Props & { ref: Ref<HTMLElement> 
           Delivery <span className="font-semibold whitespace-nowrap">{formatFullDay(order.deliveryDate)}</span>
         </p>
         <div className="col-span-2 min-w-0">
-          <p className="font-semibold break-words">{names.join(', ')}</p>
+          <p className="font-semibold wrap-anywhere">{names.join(', ')}</p>
           <p className="text-sm tabular-nums">{formatMobile(order.mobile)}</p>
         </div>
       </div>
@@ -233,7 +233,7 @@ function MeasurementSheet({ ref, order, shop }: Props & { ref: Ref<HTMLElement> 
 
       {pieces.map(({ item, fields }) => (
         <div key={item.id} className="grid gap-2 break-inside-avoid border-b border-black/20 pb-3 last:border-b-0">
-          <p className="text-lg font-bold break-words">
+          <p className="text-lg font-bold wrap-anywhere">
             {item.name}
             {item.qty > 1 && <span className="tabular-nums">{` ×${item.qty}`}</span>}
             {names.length > 1 && <span className="font-semibold">{` · ${item.personName}`}</span>}
@@ -241,17 +241,17 @@ function MeasurementSheet({ ref, order, shop }: Props & { ref: Ref<HTMLElement> 
           <dl className="grid grid-cols-3 gap-x-3 gap-y-2.5">
             {fields.map((field) => (
               <div key={field.id} className="min-w-0">
-                <dt className="text-xs break-words">{field.label}</dt>
-                <dd className="text-xl font-bold break-words tabular-nums">{field.shown}</dd>
+                <dt className="text-xs wrap-anywhere">{field.label}</dt>
+                <dd className="text-xl font-bold wrap-anywhere tabular-nums">{field.shown}</dd>
               </div>
             ))}
           </dl>
-          {item.notes && <p className="text-sm break-words">{item.notes}</p>}
+          {item.notes && <p className="text-sm wrap-anywhere">{item.notes}</p>}
         </div>
       ))}
 
       {order.notes && (
-        <p className="border-t border-black/30 pt-3 text-sm break-words whitespace-pre-line">
+        <p className="border-t border-black/30 pt-3 text-sm wrap-anywhere whitespace-pre-line">
           <span className="font-semibold">Notes: </span>
           {order.notes}
         </p>
@@ -266,8 +266,8 @@ function ItemRows({ item, showPerson, measurements }: { item: OrderItemDetail; s
     <>
       <tr className={cn('align-top', !measurements && 'border-b border-black/10')}>
         <td className="py-1.5 pr-2">
-          <p className="font-semibold break-words">{item.name}</p>
-          {details && <p className="text-sm break-words">{details}</p>}
+          <p className="font-semibold wrap-anywhere">{item.name}</p>
+          {details && <p className="text-sm wrap-anywhere">{details}</p>}
         </td>
         <td className="py-1.5 text-right">{item.qty}</td>
         <td className="py-1.5 text-right">{item.ratePaise === 0 ? '' : formatRupees(item.ratePaise)}</td>
@@ -275,7 +275,7 @@ function ItemRows({ item, showPerson, measurements }: { item: OrderItemDetail; s
       </tr>
       {measurements && (
         <tr className="border-b border-black/10">
-          <td colSpan={4} className="pb-1.5 text-sm break-words">
+          <td colSpan={4} className="pb-1.5 text-sm wrap-anywhere">
             {measurements}
           </td>
         </tr>

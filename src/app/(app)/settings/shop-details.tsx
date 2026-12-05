@@ -31,8 +31,8 @@ export function ShopDetails(shop: ShopInput) {
   return (
     <div className="flex items-start gap-3 rounded-xl border bg-card py-3 pr-2 pl-4">
       <div className="grid min-w-0 flex-1 gap-0.5">
-        <p className="text-lg font-semibold break-words">{shop.name}</p>
-        <p className={shop.address ? 'break-words whitespace-pre-line' : 'text-muted-foreground'}>{shop.address || 'No address'}</p>
+        <p className="text-lg font-semibold wrap-anywhere">{shop.name}</p>
+        <p className={shop.address ? 'wrap-anywhere whitespace-pre-line' : 'text-muted-foreground'}>{shop.address || 'No address'}</p>
         <p className={shop.phone ? 'tabular-nums' : 'text-muted-foreground'}>{shop.phone || 'No phone'}</p>
       </div>
       <Button

@@ -99,7 +99,8 @@ async function EditOrder({ params }: Pick<Props, 'params'>) {
             garmentTypeId: item.garmentTypeId,
             itemName: item.name,
             qty: item.qty,
-            ratePaise: item.ratePaise,
+            // A rate that was never set (₹0) shows as an empty box, as when the order was booked.
+            ratePaise: item.ratePaise === 0 ? null : item.ratePaise,
             notes: item.notes,
           })),
         }}
