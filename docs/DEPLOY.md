@@ -1,4 +1,4 @@
-# Deploying Umiya Stitch Studio
+# Deploying Umiya Cutpiece
 
 The app runs on Vercel. Its data and the owner's login live in the Neon project `umiya-stitch-studio`, and a weekly
 copy of all data goes to a Google Drive folder. All three accounts belong to Infinitix. Do the steps in order;
@@ -61,7 +61,7 @@ its own.
    2. Enter this JSON request body:
 
       ```json
-      { "name": "Umiya Stitch Studio backups", "mimeType": "application/vnd.google-apps.folder" }
+      { "name": "Umiya Cutpiece backups", "mimeType": "application/vnd.google-apps.folder" }
       ```
 
    3. Press **Send the request**. The `id` in the response is `DRIVE_FOLDER_ID`, and the folder shows in

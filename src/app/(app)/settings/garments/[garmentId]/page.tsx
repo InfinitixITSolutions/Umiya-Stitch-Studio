@@ -9,7 +9,7 @@ import { ArchivedFields } from './archived-fields'
 import { FieldList } from './field-list'
 import { ArchivedNotice, GarmentMenu } from './garment-menu'
 
-export const metadata: Metadata = { title: 'Garment · Umiya Stitch Studio' }
+export const metadata: Metadata = { title: 'Garment · Umiya Cutpiece' }
 
 type Props = PageProps<'/settings/garments/[garmentId]'>
 

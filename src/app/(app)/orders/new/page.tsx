@@ -12,7 +12,7 @@ import { getCustomer, getMeasurementBaselines } from '@/server/customers'
 import { listGarments } from '@/server/garments'
 import { getDb } from '@/server/db'
 
-export const metadata: Metadata = { title: 'New order · Umiya Stitch Studio' }
+export const metadata: Metadata = { title: 'New order · Umiya Cutpiece' }
 
 type Props = PageProps<'/orders/new'>
 

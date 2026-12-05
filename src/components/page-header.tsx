@@ -38,7 +38,7 @@ export function BrandHeader({ action }: { action?: ReactNode }) {
     <header className="pt-[env(safe-area-inset-top)]">
       <div className="flex min-h-14 items-center gap-3 px-4">
         <BrandMark className="size-9 rounded-xl text-lg" />
-        <p className="min-w-0 flex-1 truncate text-lg font-semibold">Umiya Stitch Studio</p>
+        <p className="min-w-0 flex-1 truncate text-lg font-semibold">Umiya Cutpiece</p>
         {action}
       </div>
     </header>

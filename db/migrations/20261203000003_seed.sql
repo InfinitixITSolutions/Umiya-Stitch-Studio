@@ -4,7 +4,7 @@
 insert into public.shop_settings (id, name, address, phone, next_slip_start)
 values (
   1,
-  'Umiya Stitch Studio',
+  'Umiya Cutpiece',
   '1st floor, Metro Complex, near Ramji Mandir, Gundawadi Main Road, Rajkot',
   '98898 34334',
   1745

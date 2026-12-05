@@ -9,10 +9,11 @@ import { BackupLine } from './backup-line'
 import { GarmentList } from './garment-list'
 import { LogOut } from './log-out'
 import { ShopDetails } from './shop-details'
+import { ShopLogo } from './shop-logo'
 import { SlipStart } from './slip-start'
 import { SlipToggles } from './slip-toggles'
 
-export const metadata: Metadata = { title: 'Settings · Umiya Stitch Studio' }
+export const metadata: Metadata = { title: 'Settings · Umiya Cutpiece' }
 
 /** The shop's details, slip numbers, garments and their measurements, the slip buttons, backup, and Log out. */
 export default function SettingsPage() {
@@ -38,6 +39,7 @@ async function Settings() {
     <>
       <Section label="Shop">
         <ShopDetails name={shop.name} address={shop.address} phone={shop.phone} />
+        <ShopLogo logo={shop.logo} />
       </Section>
       <Section label="Slip numbers">
         <SlipStart nextSlipNo={shop.nextSlipNo} />

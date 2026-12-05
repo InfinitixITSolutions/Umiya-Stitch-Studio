@@ -15,7 +15,7 @@ import { listGarments } from '@/server/garments'
 import { getOrder } from '@/server/orders'
 import { getDb } from '@/server/db'
 
-export const metadata: Metadata = { title: 'Edit order · Umiya Stitch Studio' }
+export const metadata: Metadata = { title: 'Edit order · Umiya Cutpiece' }
 
 type Props = PageProps<'/orders/[orderId]/edit'>
 

@@ -13,7 +13,7 @@ import { useGoBack } from '@/hooks/use-go-back'
 import { useOnHide } from '@/hooks/use-on-hide'
 import { fail, fieldErrorsByPath, type ActionFailure, type ActionResult } from '@/lib/action-result'
 import type { GarmentDef, StoredValues } from '@/lib/measurement-values'
-import { formatRupees } from '@/lib/money'
+import { formatRupees, isUnpriced } from '@/lib/money'
 import {
   buildOrderInput,
   cardTexts,
@@ -506,7 +506,7 @@ function OrderFormBody(props: OrderFormProps) {
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-muted-foreground">Total</p>
             <output aria-label="Order total" aria-live="off" className="block truncate text-xl leading-tight font-semibold tabular-nums">
-              {formatRupees(totals.totalPaise)}
+              {isUnpriced(totals.totalPaise) ? 'Not set yet' : formatRupees(totals.totalPaise)}
             </output>
           </div>
           {previous && (

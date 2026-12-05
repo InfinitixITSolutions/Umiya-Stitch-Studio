@@ -10,7 +10,7 @@ import { listGarments } from '@/server/garments'
 import { getDb } from '@/server/db'
 import { MeasureEditor } from './measure-editor'
 
-export const metadata: Metadata = { title: 'Measurements · Umiya Stitch Studio' }
+export const metadata: Metadata = { title: 'Measurements · Umiya Cutpiece' }
 
 type Props = PageProps<'/customers/[accountId]/people/[personId]/garments/[garmentId]'>
 

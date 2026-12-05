@@ -188,7 +188,6 @@ export function itemsStepErrors(draft: OrderDraft): FormErrors {
   const errors: FormErrors = {}
   draft.items.forEach((item, index) => {
     if (item.garmentTypeId === null && !item.itemName.trim()) errors[`items.${index}.itemName`] = ORDER_MESSAGES.itemName
-    if (item.ratePaise === null) errors[`items.${index}.ratePaise`] = ORDER_MESSAGES.rate
   })
   return errors
 }
@@ -259,7 +258,7 @@ function itemValues(
   return Object.keys(values).length > 0 ? values : null
 }
 
-/** The order to send. Call it once the step checks pass (an empty rate would be sent as ₹0). */
+/** The order to send. Call it once the step checks pass (an empty rate is sent as ₹0: the price is set later). */
 export function buildOrderInput(draft: OrderDraft, context: BuildContext): OrderInput {
   const garments = new Map(context.garments.map((garment) => [garment.id, garment]))
   return {

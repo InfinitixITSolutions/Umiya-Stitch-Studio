@@ -10,19 +10,22 @@ export type SlipSettings = {
   name: string
   address: string
   phone: string
+  /** The logo as a data URL, or null. */
+  logo: string | null
   printEnabled: boolean
   shareEnabled: boolean
 }
 
 export async function getSlipSettings(db: DB): Promise<SlipSettings> {
-  const [row] = await db.query<{ name: string; address: string; phone: string; print_enabled: boolean; share_enabled: boolean }>(
-    'select name, address, phone, print_enabled, share_enabled from public.shop_settings where id = 1',
+  const [row] = await db.query<{ name: string; address: string; phone: string; logo: string | null; print_enabled: boolean; share_enabled: boolean }>(
+    'select name, address, phone, logo, print_enabled, share_enabled from public.shop_settings where id = 1',
   )
   if (!row) throw new Error('Could not load the shop settings: no settings row')
   return {
     name: row.name,
     address: row.address,
     phone: row.phone,
+    logo: row.logo,
     printEnabled: row.print_enabled,
     shareEnabled: row.share_enabled,
   }

@@ -4,7 +4,7 @@ import { BrandMark } from '@/components/brand-mark'
 import { Skeleton } from '@/components/ui/skeleton'
 import { LoginForm } from './login-form'
 
-export const metadata: Metadata = { title: 'Log in · Umiya Stitch Studio' }
+export const metadata: Metadata = { title: 'Log in · Umiya Cutpiece' }
 
 export default function LoginPage() {
   return (
@@ -13,7 +13,7 @@ export default function LoginPage() {
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
           <BrandMark className="size-16 text-3xl" />
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Umiya Stitch Studio</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">Umiya Cutpiece</h1>
             <p className="text-muted-foreground">Log in to open the shop app</p>
           </div>
         </div>

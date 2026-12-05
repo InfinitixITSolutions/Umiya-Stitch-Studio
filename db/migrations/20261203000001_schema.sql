@@ -1,4 +1,4 @@
--- Umiya Stitch Studio: tables, types, sequences and indexes.
+-- Umiya Cutpiece: tables, types, sequences and indexes.
 --
 -- Conventions
 --   * Money is integer paise (₹1 = 100). Totals are computed, never stored.

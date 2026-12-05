@@ -219,7 +219,7 @@ function ItemLine({
         <QtyStepper id={`${formId}-qty-${item.key}`} value={item.qty} onChange={(qty) => onChange({ qty })} />
         <MoneyInput
           id={`${formId}-rate-${item.key}`}
-          label="Rate"
+          label="Rate (optional)"
           enterKeyHint="done"
           className="min-w-0 flex-1"
           valuePaise={item.ratePaise}

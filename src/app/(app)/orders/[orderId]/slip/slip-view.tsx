@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { formatFullDay } from '@/lib/dates'
 import { summarizeSnapshot } from '@/lib/measurement-values'
 import { formatMobile } from '@/lib/mobile'
-import { formatRupees } from '@/lib/money'
+import { formatRupees, isUnpriced } from '@/lib/money'
 import { shareSlip } from '@/lib/share-slip'
 import { cn } from '@/lib/utils'
 import type { OrderDetail, OrderItemDetail } from '@/server/orders'
@@ -97,7 +97,9 @@ function SlipPaper({ ref, order, shop, withMeasurements }: Props & { ref: Ref<HT
       aria-label="Slip"
       className="grid gap-4 rounded-xl border bg-white px-4 py-5 text-[15px] leading-snug text-black print:rounded-none print:border-0 print:p-0"
     >
-      <header className="grid gap-0.5 text-center">
+      <header className="grid justify-items-center gap-0.5 text-center">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a small saved picture (data URL), nothing to optimise */}
+        {shop.logo && <img src={shop.logo} alt="" className="mb-1 max-h-16 w-auto max-w-40 object-contain" />}
         <p className="text-xl font-bold break-words">{shop.name}</p>
         {shop.address && <p className="text-sm break-words whitespace-pre-line">{shop.address}</p>}
         {shop.phone && <p className="text-sm tabular-nums">{shop.phone}</p>}
@@ -150,11 +152,11 @@ function SlipPaper({ ref, order, shop, withMeasurements }: Props & { ref: Ref<HT
               />
             </>
           )}
-          <Line label="Total" value={formatRupees(order.totalPaise)} strong />
+          <Line label="Total" value={isUnpriced(order.totalPaise) ? 'To be confirmed' : formatRupees(order.totalPaise)} strong />
           <Line label="Paid" value={formatRupees(order.paidPaise)} />
-          {order.balancePaise > 0 && <Line label="Remaining" value={formatRupees(order.balancePaise)} big />}
-          {order.balancePaise < 0 && <Line label="Refund due" value={formatRupees(-order.balancePaise)} big />}
-          {order.balancePaise === 0 && <Line label="Paid in full" value="" big />}
+          {!isUnpriced(order.totalPaise) && order.balancePaise > 0 && <Line label="Remaining" value={formatRupees(order.balancePaise)} big />}
+          {!isUnpriced(order.totalPaise) && order.balancePaise < 0 && <Line label="Refund due" value={formatRupees(-order.balancePaise)} big />}
+          {!isUnpriced(order.totalPaise) && order.balancePaise === 0 && <Line label="Paid in full" value="" big />}
         </dl>
       </div>
 
@@ -178,8 +180,8 @@ function ItemRows({ item, showPerson, measurements }: { item: OrderItemDetail; s
           {details && <p className="text-sm break-words">{details}</p>}
         </td>
         <td className="py-1.5 text-right">{item.qty}</td>
-        <td className="py-1.5 text-right">{formatRupees(item.ratePaise)}</td>
-        <td className="py-1.5 text-right font-semibold">{formatRupees(item.qty * item.ratePaise)}</td>
+        <td className="py-1.5 text-right">{item.ratePaise === 0 ? '' : formatRupees(item.ratePaise)}</td>
+        <td className="py-1.5 text-right font-semibold">{item.ratePaise === 0 ? '' : formatRupees(item.qty * item.ratePaise)}</td>
       </tr>
       {measurements && (
         <tr className="border-b border-black/10">

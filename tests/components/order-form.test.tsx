@@ -50,7 +50,7 @@ beforeEach(() => {
 })
 
 const group = (name: string) => screen.getByRole('group', { name })
-const rateOf = (name: string) => within(group(name)).getByRole('textbox', { name: 'Rate' })
+const rateOf = (name: string) => within(group(name)).getByRole('textbox', { name: 'Rate (optional)' })
 
 /** One Shirt at ₹800, delivery in 7 days, ₹500 advance: ready to save. */
 async function fillShirtOrder(user: UserEvent) {
@@ -132,7 +132,7 @@ it('saves, clears the draft and opens the order', async () => {
   expect(localStorage.getItem(draftKey(ACCOUNT))).toBeNull()
 })
 
-it('asks for a garment and its rate before moving on', async () => {
+it('asks for a garment, but not for a rate, before moving on', async () => {
   const user = userEvent.setup()
   render(<OrderForm {...props} />)
 
@@ -141,9 +141,9 @@ it('asks for a garment and its rate before moving on', async () => {
 
   await user.click(screen.getByRole('button', { name: 'Shirt' }))
   await user.click(screen.getByRole('button', { name: 'Next' }))
-  expect(within(group('Shirt')).getByText('Enter the rate')).toBeInTheDocument()
-  expect(rateOf('Shirt')).toHaveFocus()
-  expect(screen.queryByRole('region', { name: 'Shirt' })).not.toBeInTheDocument()
+  // The price is set later, after measuring: an empty rate does not block the next step.
+  expect(screen.queryByText('Enter the rate')).not.toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: 'Rate (optional)' })).not.toBeInTheDocument()
 })
 
 it('tapping a garment again adds one more piece', async () => {
