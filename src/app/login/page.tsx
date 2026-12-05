@@ -11,7 +11,7 @@ export default function LoginPage() {
     <main className="flex min-h-dvh flex-col items-center justify-center bg-muted/50 px-4 py-10">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <BrandMark className="size-16 text-3xl" />
+          <BrandMark className="size-16" />
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Umiya Cutpiece</h1>
             <p className="text-muted-foreground">Log in to open the shop app</p>

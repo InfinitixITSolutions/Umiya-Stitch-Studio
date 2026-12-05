@@ -1,13 +1,12 @@
 import { cn } from '@/lib/utils'
 
-/** The white "U" on Umiya red, as on the home-screen icon. */
+/**
+ * The shop's logo (the one uploaded in Settings), or the red "U" on Umiya red until there is one.
+ * /logo.png answers with either, so there is nothing to wait for or fall back to here.
+ */
 export function BrandMark({ className }: { className?: string }) {
   return (
-    <span
-      aria-hidden
-      className={cn('inline-flex shrink-0 items-center justify-center rounded-2xl bg-primary font-bold text-primary-foreground', className)}
-    >
-      U
-    </span>
+    // eslint-disable-next-line @next/next/no-img-element -- the picture is served by our own route and changes when Settings does
+    <img src="/logo.png" alt="" aria-hidden className={cn('shrink-0 rounded-2xl object-contain', className)} />
   )
 }
