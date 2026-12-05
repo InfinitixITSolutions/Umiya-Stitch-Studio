@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { classifyQuery } from '@/lib/query'
 import { SEARCH_LIMIT, SEARCH_MAX_LENGTH, type SearchRow } from '@/lib/search'
-import { createClient, getUserId } from '@/server/supabase'
+import { getDb, getUserId } from '@/server/db'
 
 // Answers hold customer names and numbers: never stored by a browser or proxy cache.
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
@@ -11,7 +11,7 @@ const NO_STORE = { 'Cache-Control': 'private, no-store' }
  * Digits match mobile numbers and slip numbers; letters match names.
  */
 export async function GET(request: NextRequest) {
-  const db = await createClient()
+  const db = await getDb()
   if (!(await getUserId(db))) {
     return NextResponse.json({ error: 'signed_out' }, { status: 401, headers: NO_STORE })
   }
@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
   const query = classifyQuery(raw)
   if (query.kind === 'empty') return NextResponse.json({ results: [] }, { headers: NO_STORE })
 
-  const { data, error } = await db.rpc('search_customers', {
+  const { data, error } = await db.rpc<SearchRow[]>('search_customers', {
     p_kind: query.kind,
     p_value: query.value,
     p_limit: SEARCH_LIMIT,
@@ -30,6 +30,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'search_failed' }, { status: 500, headers: NO_STORE })
   }
 
-  const results: SearchRow[] = data
-  return NextResponse.json({ results }, { headers: NO_STORE })
+  return NextResponse.json({ results: data }, { headers: NO_STORE })
 }

@@ -15,7 +15,7 @@ import { isLocked } from '@/lib/order-status'
 import { cn } from '@/lib/utils'
 import { getOrder, type OrderDetail, type OrderItemDetail } from '@/server/orders'
 import { getSlipSettings, type SlipSettings } from '@/server/settings'
-import { createClient } from '@/server/supabase'
+import { getDb } from '@/server/db'
 import { DeliveredSwitch } from './delivered-switch'
 import { OrderBar } from './order-bar'
 import { OrderMenu } from './order-menu'
@@ -42,7 +42,7 @@ const TONE_CLASS = { overdue: 'text-destructive', today: 'text-amber-700', soon:
 
 async function Order({ params }: Pick<Props, 'params'>) {
   const { orderId } = await params
-  const db = await createClient()
+  const db = await getDb()
   const [order, slip] = await Promise.all([getOrder(db, orderId), getSlipSettings(db)])
   if (!order) notFound()
 

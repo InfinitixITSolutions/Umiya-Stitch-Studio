@@ -77,11 +77,3 @@ it("changes a field's type only while no saved measurements use it", async () =>
     expect(fields.find((field) => field.id === fit)).toMatchObject({ field_type: 'choice', choices: ['Slim', 'Regular'] })
   })
 })
-
-it('changes nothing for a signed-in user who is not a shop member', async () => {
-  await withUser({ member: false }, async (q) => {
-    await expect(q(`select add_garment('Intruder')`)).rejects.toThrow(/row-level security/)
-    await expect(q(`select add_field(gen_random_uuid(), 'Intruder', 'text', null)`)).rejects.toThrow(/garment_not_found/)
-    expect(await q(`select id from garment_types`)).toEqual([])
-  })
-})

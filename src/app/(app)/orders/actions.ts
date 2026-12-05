@@ -16,8 +16,7 @@ import {
   type PaymentInput,
 } from '@/lib/order-schema'
 import { ORDER_STATUSES, type OrderStatus } from '@/lib/order-status'
-import { createClient, getUserId } from '@/server/supabase'
-import type { Json } from '@/types/database'
+import { getDb, getUserId } from '@/server/db'
 
 const uuid = z.guid()
 const statusSchema = z.enum(ORDER_STATUSES)
@@ -49,7 +48,7 @@ function orderFailure(rpc: string, error: { message: string; details?: string | 
 }
 
 /** Items in the shape create_order and update_order read. */
-function rpcItems(items: OrderItemInput[]): Json {
+function rpcItems(items: OrderItemInput[]) {
   return items.map((item) => ({
     ...(item.id ? { id: item.id } : {}),
     person_id: item.personId,
@@ -72,10 +71,10 @@ export async function createOrderAction(input: OrderInput): Promise<ActionResult
   if (!parsed.success) return fail('check_fields', fieldErrorsByPath(parsed.error.issues))
   const order = parsed.data
 
-  const db = await createClient()
+  const db = await getDb()
   if (!(await getUserId(db))) return fail('logged_out')
 
-  const { data, error } = await db.rpc('create_order', {
+  const { data, error } = await db.rpc<{ order_id: string; slip_no: number }[]>('create_order', {
     p_client_ref: order.clientRef,
     p_account_id: order.accountId,
     p_booking_date: order.bookingDate,
@@ -101,7 +100,7 @@ export async function updateOrderAction(orderId: string, input: OrderEditInput):
   if (!parsed.success) return fail('check_fields', fieldErrorsByPath(parsed.error.issues))
   const changes = parsed.data
 
-  const db = await createClient()
+  const db = await getDb()
   if (!(await getUserId(db))) return fail('logged_out')
 
   const { error } = await db.rpc('update_order', {
@@ -142,7 +141,7 @@ export async function setStatusAction(orderId: string, status: OrderStatus): Pro
   const parsed = statusSchema.safeParse(status)
   if (!parsed.success) return fail('bad_status_change')
 
-  const db = await createClient()
+  const db = await getDb()
   if (!(await getUserId(db))) return fail('logged_out')
 
   const { error } = await db.rpc('set_order_status', { p_order_id: orderId, p_status: parsed.data })
@@ -157,7 +156,7 @@ export async function markItemDeliveredAction(itemId: string, delivered: boolean
   if (!uuid.safeParse(itemId).success) return fail('item_not_found')
   if (typeof delivered !== 'boolean') return fail('failed')
 
-  const db = await createClient()
+  const db = await getDb()
   if (!(await getUserId(db))) return fail('logged_out')
 
   const { error } = await db.rpc('mark_item_delivered', { p_item_id: itemId, p_delivered: delivered })
@@ -174,7 +173,7 @@ export async function addPaymentAction(orderId: string, input: PaymentInput): Pr
   if (!parsed.success) return fail('check_fields', fieldErrorsByPath(parsed.error.issues))
   const payment = parsed.data
 
-  const db = await createClient()
+  const db = await getDb()
   if (!(await getUserId(db))) return fail('logged_out')
 
   const { error } = await db.rpc('add_payment', {
@@ -195,10 +194,10 @@ export async function addPaymentAction(orderId: string, input: PaymentInput): Pr
 export async function deletePaymentAction(paymentId: string): Promise<ActionResult<null>> {
   if (!uuid.safeParse(paymentId).success) return fail('payment_not_found')
 
-  const db = await createClient()
+  const db = await getDb()
   if (!(await getUserId(db))) return fail('logged_out')
 
-  const { error } = await db.rpc('delete_payment', { p_payment_id: paymentId })
+  const { error } = await db.rpc('delete_payment', { p_payment_id: paymentId, p_deleted_by: db.userId })
   if (error) return orderPageFailure('delete_payment', error)
 
   refresh()

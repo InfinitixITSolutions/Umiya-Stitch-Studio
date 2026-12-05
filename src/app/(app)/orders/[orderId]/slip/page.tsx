@@ -6,7 +6,7 @@ import { PageHeader } from '@/components/page-header'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getOrder } from '@/server/orders'
 import { getSlipSettings } from '@/server/settings'
-import { createClient } from '@/server/supabase'
+import { getDb } from '@/server/db'
 import { SlipView } from './slip-view'
 
 export const metadata: Metadata = { title: 'Slip · Umiya Stitch Studio' }
@@ -24,7 +24,7 @@ export default function SlipPage({ params }: Props) {
 
 async function Slip({ params }: Pick<Props, 'params'>) {
   const { orderId } = await params
-  const db = await createClient()
+  const db = await getDb()
   const [order, shop] = await Promise.all([getOrder(db, orderId), getSlipSettings(db)])
   if (!order) notFound()
 

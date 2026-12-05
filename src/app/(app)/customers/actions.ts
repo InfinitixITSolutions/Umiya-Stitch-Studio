@@ -6,7 +6,7 @@ import { fail, fieldErrorsOf, LOGGED_OUT_MESSAGE, NOT_SAVED_MESSAGE, ok, type Ac
 import { measurementValuesSchema } from '@/lib/measurement-schema'
 import { normalizeMobile } from '@/lib/mobile'
 import { createCustomer } from '@/server/customers'
-import { createClient, getUserId } from '@/server/supabase'
+import { getDb, getUserId } from '@/server/db'
 
 const MOBILE_MESSAGE = 'Enter a 10-digit mobile number.'
 
@@ -43,7 +43,7 @@ export async function createCustomerAction(_prev: NewCustomerResult | null, form
   })
   if (!parsed.success) return fail('Check the highlighted fields.', fieldErrorsOf(parsed.error.issues))
 
-  const db = await createClient()
+  const db = await getDb()
   if (!(await getUserId(db))) return fail(LOGGED_OUT_MESSAGE)
 
   const outcome = await createCustomer(db, parsed.data)
@@ -76,10 +76,10 @@ export async function addPersonAction(accountId: string, name: string): Promise<
   if (!uuid.safeParse(accountId).success) return fail(NOT_SAVED_MESSAGE)
   if (!parsedName.success) return fail('Check the name.', { name: parsedName.error.issues[0].message })
 
-  const db = await createClient()
+  const db = await getDb()
   if (!(await getUserId(db))) return fail(LOGGED_OUT_MESSAGE)
 
-  const { data, error } = await db.rpc('add_person', { p_account_id: accountId, p_name: parsedName.data })
+  const { data, error } = await db.rpc<{ person_id: string }[]>('add_person', { p_account_id: accountId, p_name: parsedName.data })
   const row = data?.[0]
   if (error || !row) {
     if (error?.message === 'name_required') return fail('Check the name.', { name: 'Enter the name.' })
@@ -102,10 +102,10 @@ export async function saveMeasurementsAction(
   }
   if (Object.keys(parsed.data).length === 0) return fail('Enter at least one measurement.')
 
-  const db = await createClient()
+  const db = await getDb()
   if (!(await getUserId(db))) return fail(LOGGED_OUT_MESSAGE)
 
-  const { data, error } = await db.rpc('save_measurements', {
+  const { data, error } = await db.rpc<string>('save_measurements', {
     p_person_id: personId,
     p_garment_type_id: garmentId,
     p_values: parsed.data,
@@ -129,10 +129,10 @@ export async function movePersonAction(personId: string, mobile: string): Promis
   if (!uuid.safeParse(personId).success) return fail(NOT_SAVED_MESSAGE)
   if (!target) return fail('Check the number.', { mobile: MOBILE_MESSAGE })
 
-  const db = await createClient()
+  const db = await getDb()
   if (!(await getUserId(db))) return fail(LOGGED_OUT_MESSAGE)
 
-  const { data, error } = await db.rpc('move_person', { p_person_id: personId, p_target_mobile: target })
+  const { data, error } = await db.rpc<string>('move_person', { p_person_id: personId, p_target_mobile: target })
   if (error) {
     if (error.message === 'bad_mobile') return fail('Check the number.', { mobile: MOBILE_MESSAGE })
     console.error('move_person failed:', error.message)
@@ -146,15 +146,13 @@ export async function movePersonAction(personId: string, mobile: string): Promis
 export async function archivePersonAction(personId: string): Promise<ActionResult<null>> {
   if (!uuid.safeParse(personId).success) return fail(NOT_SAVED_MESSAGE)
 
-  const db = await createClient()
+  const db = await getDb()
   if (!(await getUserId(db))) return fail(LOGGED_OUT_MESSAGE)
 
-  const { data, error } = await db
-    .from('people')
-    .update({ archived_at: new Date().toISOString() })
-    .eq('id', personId)
-    .is('archived_at', null)
-    .select('id')
+  const { data, error } = await db.attempt(
+    'update public.people set archived_at = now() where id = $1 and archived_at is null returning id',
+    [personId],
+  )
   if (error || data.length === 0) {
     if (error) console.error('archive person failed:', error.message)
     return fail(NOT_SAVED_MESSAGE)

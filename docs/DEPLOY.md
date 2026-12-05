@@ -1,37 +1,35 @@
 # Deploying Umiya Stitch Studio
 
-The app runs on Vercel. Its data and the owner's login live in the Supabase project `umiya-prod`, and a weekly
+The app runs on Vercel. Its data and the owner's login live in the Neon project `umiya-stitch-studio`, and a weekly
 copy of all data goes to a Google Drive folder. All three accounts belong to Infinitix. Do the steps in order;
 each one ends with what you should see.
 
-## 1. Supabase: the prod database
+## 1. Neon: the prod database
 
-1. In the Infinitix Supabase org, create the project `umiya-prod` in the region **South Asia (Mumbai)**. It is
-   the closest region to Rajkot, and the app's server runs there too (`"regions": ["bom1"]` in `vercel.json`;
-   change both together). Keep the database password in the Infinitix password manager.
-2. From the repo root, apply the migrations:
+1. The Neon project `umiya-stitch-studio` (organisation Umiya, region **AWS Asia Pacific 1, Singapore**) already
+   exists, with a free plan. The app's server runs in Singapore too (`"regions": ["sin1"]` in `vercel.json`;
+   change both together).
+2. From the repo root, copy the project's pooled connection string (Neon Console → Connect) into `.env.local` as
+   `DATABASE_URL`, add `AUTH_SECRET` (`openssl rand -hex 32`), then apply the migrations:
 
    ```sh
-   npx supabase login
-   npx supabase link --project-ref <prod-ref>   # asks for the database password
-   npx supabase db push
+   npm run db:migrate
    ```
 
-   Expected: 7 migrations applied, `20261203000001_schema.sql` to `20261203000007_settings.sql`. They also add
-   the shop's details, the 8 garments with their fields, and slip numbers starting at 1745.
+   Expected: `applied 20261203000001_schema.sql` to `20261203000008_login_attempts.sql`. They also add the
+   shop's details, the 8 garments with their fields, and slip numbers starting at 1745. Running it again
+   applies only what is new.
+3. Create the owner's login (the password stays out of the shell history if you type it in the prompt):
 
-   The CLI now points at prod: `db push` changes the shop's live database. Never run `db reset --linked`.
-3. Authentication → Sign In / Providers: turn off **Allow new users to sign up**. Only the owner logs in.
-4. Authentication → Users → **Add user** → Create new user, with the owner's email, a strong password and
-   **Auto Confirm User** ticked. Copy the new user's UID. Then, in the SQL Editor:
-
-   ```sql
-   insert into public.shop_members (user_id, role) values ('<owner uid>', 'owner');
+   ```sh
+   OWNER_EMAIL=owner@example.com OWNER_PASSWORD='a long password' npm run db:owner
    ```
 
-   Without this row the owner can log in but sees no data.
-5. Note the project URL, the publishable key (or the legacy anon key) and a secret key (or the legacy
-   service_role key) for step 3.
+   Add `--reset-password` to set a new password for an existing login. There is no sign-up page: logins are
+   only made with this command.
+4. Test against a **Neon branch** (a free copy), never the live database: create a branch `dev-test`, put its
+   connection string in `.env.test.local` as `DATABASE_URL` and `TEST_DATABASE_URL`, and run
+   `node --env-file=.env.test.local scripts/create-owner.mjs` once for the e2e owner.
 
 ## 2. Google Drive: the backup folder and its login
 
@@ -76,15 +74,13 @@ its own.
 1. In the Infinitix Vercel team, go to Add New → Project and import the GitHub repo
    `InfinitixITSolutions/Umiya-Stitch-Studio`. The defaults are right: Next.js, the repo root and
    `next build`. Node 24 comes from `engines` in `package.json`.
-2. Add these environment variables for **Production** before the first deploy, because the `NEXT_PUBLIC_`
-   ones are built into the pages. Do not add them for Preview: a preview of another branch must not touch
+2. Add these environment variables for **Production** before the first deploy, so the first build has them. Do not add them for Preview: a preview of another branch must not touch
    the shop's data.
 
    | Name | Value |
    | --- | --- |
-   | `NEXT_PUBLIC_SUPABASE_URL` | prod project URL |
-   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | prod publishable (anon) key |
-   | `SUPABASE_SERVICE_ROLE_KEY` | prod secret (service_role) key; mark it Sensitive |
+   | `DATABASE_URL` | Neon pooled connection string of the live database; mark it Sensitive |
+   | `AUTH_SECRET` | output of `openssl rand -hex 32`; mark it Sensitive (changing it logs everyone out) |
    | `CRON_SECRET` | output of `openssl rand -hex 32`; mark it Sensitive, and keep a copy in the password manager |
    | `GOOGLE_CLIENT_ID` | from step 2.3 |
    | `GOOGLE_CLIENT_SECRET` | from step 2.3; mark it Sensitive |
@@ -98,7 +94,7 @@ its own.
      is Monday 02:00 in Rajkot). On the Hobby plan, Vercel runs it at some point within that hour.
 
 After this, every push to `main` deploys to production. When a change adds a migration, run
-`npx supabase db push` before pushing the code that needs it. A changed environment variable takes effect
+`npm run db:migrate` (with the live `DATABASE_URL`) before pushing the code that needs it. A changed environment variable takes effect
 only after the next deploy.
 
 The spec notes that Vercel's Hobby plan terms exclude commercial use; which plan to use is Infinitix's choice.
@@ -199,5 +195,5 @@ Checked on (date, phone models, OS versions):
 
 ## Later
 
-- On the Free plan, Supabase pauses a project after a week with no activity. Normal use and the weekly backup
-  keep it awake. If it is ever paused, press Restore in the Supabase dashboard; no data is lost.
+- On the Free plan, Neon suspends the database after 5 minutes without use and wakes it on the next request,
+  which adds about a second to that first page. No data is lost.

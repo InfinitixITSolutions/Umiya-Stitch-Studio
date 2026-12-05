@@ -1,12 +1,5 @@
 import { withUser } from './helpers'
 
-it('non-members see nothing and cannot write', async () => {
-  await withUser({ member: false }, async (q) => {
-    expect(await q('select * from garment_types')).toHaveLength(0)
-    await expect(q(`insert into accounts(mobile) values ('9825012345')`)).rejects.toThrow(/row-level security/)
-  })
-})
-
 it('seeds garments and fields in shop order', async () => {
   await withUser({ member: true }, async (q) => {
     // Only what is in use: the e2e tests add fields in Settings (and archive them again).

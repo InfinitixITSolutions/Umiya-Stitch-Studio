@@ -4,7 +4,7 @@ import { Suspense } from 'react'
 import { PageHeader } from '@/components/page-header'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getSettingsGarment } from '@/server/settings'
-import { createClient } from '@/server/supabase'
+import { getDb } from '@/server/db'
 import { ArchivedFields } from './archived-fields'
 import { FieldList } from './field-list'
 import { ArchivedNotice, GarmentMenu } from './garment-menu'
@@ -24,7 +24,7 @@ export default function GarmentSettingsPage({ params }: Props) {
 
 async function GarmentSettings({ params }: Pick<Props, 'params'>) {
   const { garmentId } = await params
-  const db = await createClient()
+  const db = await getDb()
   const garment = await getSettingsGarment(db, garmentId)
   if (!garment) notFound()
 

@@ -1,6 +1,6 @@
 import 'server-only'
-import type { SupabaseClient } from '@supabase/supabase-js'
 import ExcelJS from 'exceljs'
+import type { DB } from '@/server/db'
 
 /** Every table the shop's data lives in, in the order a restore would load them. */
 export const BACKUP_TABLES = [
@@ -18,16 +18,16 @@ export const BACKUP_TABLES = [
 ] as const
 export type BackupTable = (typeof BACKUP_TABLES)[number]
 
-/** Rows read per request: the API's limit. */
-const PAGE_SIZE = 1000
+/** Rows read per query, so a big table is not held in one result. */
+const PAGE_SIZE = 5000
 
 type Row = Record<string, unknown>
 
 /**
- * Reads every row of every backup table (with the service role, past Row Level Security) and
+ * Reads every row of every backup table and
  * returns it as JSON, for a restore, and as a spreadsheet with one sheet per table, to read.
  */
-export async function exportAll(db: SupabaseClient): Promise<{ json: string; xlsx: Buffer; counts: Record<string, number> }> {
+export async function exportAll(db: DB): Promise<{ json: string; xlsx: Buffer; counts: Record<string, number> }> {
   const tables = {} as Record<BackupTable, Row[]>
   const counts: Record<string, number> = {}
   for (const table of BACKUP_TABLES) {
@@ -38,19 +38,15 @@ export async function exportAll(db: SupabaseClient): Promise<{ json: string; xls
   return { json, xlsx: await toWorkbook(tables), counts }
 }
 
-async function readAll(db: SupabaseClient, table: BackupTable): Promise<Row[]> {
+async function readAll(db: DB, table: BackupTable): Promise<Row[]> {
   // Pages in a fixed order (the primary key), so none is read twice or missed.
   const key = table === 'shop_members' ? 'user_id' : 'id'
   const rows: Row[] = []
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await db
-      .from(table)
-      .select('*')
-      .order(key)
-      .range(from, from + PAGE_SIZE - 1)
-    if (error) throw new Error(`Could not read ${table}: ${error.message}`)
-    rows.push(...(data as Row[]))
-    if (data.length < PAGE_SIZE) return rows
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    // The table and key names come from BACKUP_TABLES above, never from a visitor.
+    const page = await db.query(`select * from public.${table} order by ${key} limit ${PAGE_SIZE} offset ${offset}`)
+    rows.push(...page)
+    if (page.length < PAGE_SIZE) return rows
   }
 }
 

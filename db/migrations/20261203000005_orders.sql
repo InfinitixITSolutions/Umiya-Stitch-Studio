@@ -11,8 +11,6 @@
 
 -- Helpers that are not part of the API (PostgREST only exposes `public`).
 create schema if not exists private;
-revoke all on schema private from public;
-grant usage on schema private to authenticated, service_role;
 
 -- JSON null and {} both mean "no measurements".
 create or replace function private.clean_values(p_values jsonb)
@@ -568,7 +566,7 @@ end;
 $$;
 
 -- Deletes a payment, keeping a copy in payment_audit with who deleted it.
-create or replace function public.delete_payment(p_payment_id uuid)
+create or replace function public.delete_payment(p_payment_id uuid, p_deleted_by uuid default null)
 returns void
 language plpgsql
 security invoker
@@ -576,7 +574,7 @@ set search_path = ''
 as $$
 begin
   insert into public.payment_audit (payment_id, order_id, amount_paise, method, paid_on, note, deleted_by)
-  select pm.id, pm.order_id, pm.amount_paise, pm.method, pm.paid_on, pm.note, (select auth.uid())
+  select pm.id, pm.order_id, pm.amount_paise, pm.method, pm.paid_on, pm.note, p_deleted_by
   from public.payments pm
   where pm.id = p_payment_id;
   if not found then
@@ -588,20 +586,15 @@ end;
 $$;
 
 -- Moves the next slip number forward (never back, never onto a used number).
--- Runs with the owner's rights because setval needs them, so it checks membership itself.
 create or replace function public.set_slip_start(p_next integer)
 returns void
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
   v_last integer;
 begin
-  if not public.is_shop_member() then
-    raise exception 'not_allowed' using errcode = '42501';
-  end if;
-
   -- One change at a time.
   perform 1 from public.shop_settings s where s.id = 1 for update;
 
@@ -638,13 +631,3 @@ left join lateral (
   where pm.order_id = o.id
 ) p on true;
 
-grant execute on function public.next_slip_no() to authenticated, service_role;
-grant execute on function public.create_order(uuid, uuid, date, date, integer, text, jsonb, integer, public.payment_method)
-  to authenticated, service_role;
-grant execute on function public.update_order(uuid, date, date, integer, text, jsonb) to authenticated, service_role;
-grant execute on function public.set_order_status(uuid, public.order_status) to authenticated, service_role;
-grant execute on function public.mark_item_delivered(uuid, boolean) to authenticated, service_role;
-grant execute on function public.add_payment(uuid, integer, public.payment_method, date, text) to authenticated, service_role;
-grant execute on function public.delete_payment(uuid) to authenticated, service_role;
-grant execute on function public.set_slip_start(integer) to authenticated, service_role;
-grant select on public.order_totals to authenticated, service_role;

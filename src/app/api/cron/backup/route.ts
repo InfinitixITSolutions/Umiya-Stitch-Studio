@@ -1,5 +1,5 @@
 import { connection } from 'next/server'
-import { createAdminClient } from '@/server/admin'
+import { createServiceDb } from '@/server/db'
 import { exportAll } from '@/server/backup/export'
 import { deleteFile, listBackupNames, uploadToDrive } from '@/server/backup/drive'
 import { handleBackupRequest, type BackupDeps } from '@/server/backup/run'
@@ -8,13 +8,16 @@ import { handleBackupRequest, type BackupDeps } from '@/server/backup/run'
 export const maxDuration = 60
 
 const deps: BackupDeps = {
-  exportAll: () => exportAll(createAdminClient()),
+  exportAll: () => exportAll(createServiceDb()),
   upload: uploadToDrive,
   list: listBackupNames,
   deleteFile,
   record: async (run) => {
-    const { error } = await createAdminClient().from('backup_runs').insert(run)
-    if (error) throw new Error(`Could not record the backup run: ${error.message}`)
+    await createServiceDb().query('insert into public.backup_runs (ok, file_name, error) values ($1, $2, $3)', [
+      run.ok,
+      run.file_name,
+      run.error,
+    ])
   },
 }
 

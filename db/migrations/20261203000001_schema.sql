@@ -5,7 +5,7 @@
 --   * Dates (booking, delivery, paid on) are shop-local calendar dates (Asia/Kolkata).
 --   * Garments, fields and people that are referenced are archived (archived_at), never deleted.
 
-create extension if not exists pg_trgm with schema extensions;
+create extension if not exists pg_trgm;
 
 create type public.order_status as enum ('booked', 'ready', 'delivered', 'cancelled');
 create type public.field_type as enum ('number', 'text', 'choice');
@@ -27,9 +27,17 @@ create table public.shop_settings (
   updated_at timestamptz not null default now()
 );
 
+-- The app's own logins (email + password hash). Replaces Supabase Auth.
+create table public.app_users (
+  id uuid primary key default gen_random_uuid(),
+  email text not null unique check (email = lower(btrim(email))),
+  password_hash text not null,
+  created_at timestamptz not null default now()
+);
+
 -- Who may use the app. v1 has one owner; 'karigar' (read-only) is planned.
 create table public.shop_members (
-  user_id uuid primary key references auth.users (id) on delete cascade,
+  user_id uuid primary key references public.app_users (id) on delete cascade,
   role text not null default 'owner' check (role in ('owner', 'karigar')),
   created_at timestamptz not null default now()
 );
@@ -60,7 +68,7 @@ create table public.people (
 alter sequence public.customer_no_seq owned by public.people.customer_no;
 
 create index people_account_id_idx on public.people (account_id);
-create index people_name_trgm_idx on public.people using gin (name extensions.gin_trgm_ops);
+create index people_name_trgm_idx on public.people using gin (name gin_trgm_ops);
 
 -- Garments and their measurement fields are edited by the owner in Settings.
 create table public.garment_types (

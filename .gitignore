@@ -48,6 +48,3 @@ next-env.d.ts
 /playwright/.cache/
 tests/e2e/.auth/
 
-# supabase local state
-supabase/.temp/
-supabase/.branches/

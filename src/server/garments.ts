@@ -1,25 +1,29 @@
 import 'server-only'
-import type { GarmentDef } from '@/lib/measurement-values'
-import type { DB } from '@/server/supabase'
+import type { FieldType, GarmentDef } from '@/lib/measurement-values'
+import type { DB } from '@/server/db'
 
 export type { GarmentDef }
 
 /** Garments in use, in the shop's order, each with its fields in order (archived ones left out). */
 export async function listGarments(db: DB): Promise<GarmentDef[]> {
-  const { data, error } = await db
-    .from('garment_types')
-    .select('id, name, sort_order, measurement_fields(id, label, field_type, choices, sort_order, archived_at)')
-    .is('archived_at', null)
-    .order('sort_order')
-    .order('name')
-  if (error) throw new Error(`Could not load garments: ${error.message}`)
+  const [garments, fields] = await Promise.all([
+    db.query<{ id: string; name: string }>(
+      'select id, name from public.garment_types where archived_at is null order by sort_order, name',
+    ),
+    db.query<{ id: string; garment_type_id: string; label: string; field_type: FieldType; choices: string[] | null }>(
+      `select f.id, f.garment_type_id, f.label, f.field_type, f.choices
+         from public.measurement_fields f
+         join public.garment_types g on g.id = f.garment_type_id and g.archived_at is null
+        where f.archived_at is null
+        order by f.sort_order, f.label`,
+    ),
+  ])
 
-  return data.map((garment) => ({
+  return garments.map((garment) => ({
     id: garment.id,
     name: garment.name,
-    fields: garment.measurement_fields
-      .filter((field) => field.archived_at === null)
-      .sort((a, b) => a.sort_order - b.sort_order || a.label.localeCompare(b.label))
+    fields: fields
+      .filter((field) => field.garment_type_id === garment.id)
       .map((field) => ({ id: field.id, label: field.label, type: field.field_type, choices: field.choices })),
   }))
 }
