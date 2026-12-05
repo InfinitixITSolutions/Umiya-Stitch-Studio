@@ -61,13 +61,13 @@ async function Order({ params }: Pick<Props, 'params'>) {
         backHref={`/customers/${order.accountId}`}
         action={editable && <OrderMenu orderId={order.orderId} slipNo={order.slipNo} paidPaise={order.paidPaise} />}
       />
-      <main className="grid gap-5 px-4 py-4">
+      <main className="grid grid-cols-1 gap-5 px-4 py-4">
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           {people.map((person) => (
             <Link
               key={person.id}
               href={`/customers/${order.accountId}?person=${person.id}`}
-              className="py-1 text-lg font-semibold text-primary"
+              className="max-w-full py-1 text-lg font-semibold wrap-anywhere text-primary"
             >
               {person.name}
             </Link>
@@ -84,6 +84,7 @@ async function Order({ params }: Pick<Props, 'params'>) {
             slipNo={order.slipNo}
             status={order.status}
             duePaise={Math.max(order.balancePaise, 0)}
+            unpriced={isUnpriced(order.totalPaise)}
             deliveredOn={deliveredDay(order)}
           />
         )}
@@ -120,7 +121,14 @@ async function Order({ params }: Pick<Props, 'params'>) {
           <ul className="grid gap-3">
             {order.items.map((item) => (
               <li key={item.id}>
-                <ItemCard item={item} showPerson={severalPeople} canDeliver={!cancelled} />
+                <ItemCard
+                  item={item}
+                  showPerson={severalPeople}
+                  canDeliver={!cancelled}
+                  completesUnpriced={
+                    isUnpriced(order.totalPaise) && item.deliveredAt === null && order.items.every((other) => other.id === item.id || other.deliveredAt !== null)
+                  }
+                />
               </li>
             ))}
           </ul>
@@ -143,7 +151,7 @@ async function Order({ params }: Pick<Props, 'params'>) {
         {order.notes && (
           <section aria-label="Notes" className="grid gap-2">
             <h2 className="px-1 text-base font-semibold">Notes</h2>
-            <p className="rounded-xl border bg-card px-4 py-3 whitespace-pre-line">{order.notes}</p>
+            <p className="rounded-xl border bg-card px-4 py-3 wrap-anywhere whitespace-pre-line">{order.notes}</p>
           </section>
         )}
       </main>
@@ -154,7 +162,17 @@ async function Order({ params }: Pick<Props, 'params'>) {
 }
 
 /** One piece (or line) of the order: what it is, its price, its measurements, and whether it has gone. */
-function ItemCard({ item, showPerson, canDeliver }: { item: OrderItemDetail; showPerson: boolean; canDeliver: boolean }) {
+function ItemCard({
+  item,
+  showPerson,
+  canDeliver,
+  completesUnpriced,
+}: {
+  item: OrderItemDetail
+  showPerson: boolean
+  canDeliver: boolean
+  completesUnpriced: boolean
+}) {
   const details = [showPerson && item.personName, item.qty > 1 && item.ratePaise > 0 && `${item.qty} × ${formatRupees(item.ratePaise)}`].filter(Boolean)
   const hasMeasurements = item.snapshot !== null && summarizeSnapshot(item.snapshot) !== ''
 
@@ -172,10 +190,10 @@ function ItemCard({ item, showPerson, canDeliver }: { item: OrderItemDetail; sho
         <p className="shrink-0 font-semibold tabular-nums">{item.ratePaise === 0 ? 'Not set' : formatRupees(item.qty * item.ratePaise)}</p>
       </div>
       {details.length > 0 && <p className="-mt-1 text-sm text-muted-foreground tabular-nums">{details.join(' · ')}</p>}
-      {item.notes && <p className="text-sm">{item.notes}</p>}
+      {item.notes && <p className="text-sm wrap-anywhere">{item.notes}</p>}
       {item.snapshot && hasMeasurements && <Measurements snapshot={item.snapshot} />}
       {item.garmentTypeId && !hasMeasurements && <p className="text-sm text-muted-foreground">No measurements on this piece</p>}
-      {canDeliver ? <DeliveredSwitch itemId={item.id} deliveredAt={item.deliveredAt} /> : <div className="h-2" />}
+      {canDeliver ? <DeliveredSwitch itemId={item.id} deliveredAt={item.deliveredAt} completesUnpriced={completesUnpriced} /> : <div className="h-2" />}
     </div>
   )
 }
@@ -199,8 +217,8 @@ function Measurements({ snapshot }: { snapshot: Snapshot }) {
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 px-3 pt-1 pb-3">
         {fields.map((field) => (
           <div key={field.id} className="min-w-0">
-            <dt className="text-sm break-words text-muted-foreground">{field.label}</dt>
-            <dd className="text-xl font-semibold break-words tabular-nums">{field.shown}</dd>
+            <dt className="text-sm wrap-anywhere text-muted-foreground">{field.label}</dt>
+            <dd className="text-xl font-semibold wrap-anywhere tabular-nums">{field.shown}</dd>
           </div>
         ))}
       </dl>

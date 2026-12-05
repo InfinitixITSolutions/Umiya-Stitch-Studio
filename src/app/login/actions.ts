@@ -34,7 +34,7 @@ export async function signIn(_prev: ActionResult<null> | null, form: FormData): 
       `select count(*)::int as failures from public.login_attempts where email = $1 and attempted_at > now() - interval '10 minutes'`,
       [email],
     )
-    if (failures >= MAX_FAILURES) return fail('Too many tries. Wait a minute and try again.')
+    if (failures >= MAX_FAILURES) return fail('Too many tries. Wait 10 minutes and try again.')
 
     // A login that is not a shop member would only ever see empty screens.
     const [user] = await db.query<{ id: string; password_hash: string; is_member: boolean }>(

@@ -60,7 +60,7 @@ export type EditableOrder = {
     garmentTypeId: string | null
     itemName: string
     qty: number
-    ratePaise: number
+    ratePaise: number | null
     notes: string
   }[]
 }

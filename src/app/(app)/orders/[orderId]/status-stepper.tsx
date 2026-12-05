@@ -18,6 +18,8 @@ type Props = {
   status: StatusStep
   /** What is still to be paid: said when the order is delivered, so it is not forgotten. */
   duePaise: number
+  /** No rates are set: delivering asks first, because a delivered order cannot be edited. */
+  unpriced: boolean
   /** The shop day the last piece went, once the order is delivered. */
   deliveredOn: string | null
 }
@@ -26,11 +28,12 @@ type Props = {
  * Booked → Ready → Delivered as three big segments. Tapping a later one moves the order on;
  * tapping an earlier one moves it back, after asking when that undoes a delivery.
  */
-export function StatusStepper({ orderId, slipNo, status, duePaise, deliveredOn }: Props) {
+export function StatusStepper({ orderId, slipNo, status, duePaise, unpriced, deliveredOn }: Props) {
   const hintId = useId()
   const [shown, setShown] = useOptimistic(status)
   const [pending, startTransition] = useTransition()
   const [undo, setUndo] = useState<{ open: boolean; to: StatusStep }>({ open: false, to: 'ready' })
+  const [askPrice, setAskPrice] = useState(false)
   const shownIndex = STATUS_STEPS.indexOf(shown)
 
   function move(to: StatusStep) {
@@ -55,6 +58,7 @@ export function StatusStepper({ orderId, slipNo, status, duePaise, deliveredOn }
     if (step === shown) return
     // Undoing a delivery reopens the order and clears every piece's delivery: ask first.
     if (shown === 'delivered') setUndo({ open: true, to: step })
+    else if (step === 'delivered' && unpriced) setAskPrice(true)
     else move(step)
   }
 
@@ -109,6 +113,19 @@ export function StatusStepper({ orderId, slipNo, status, duePaise, deliveredOn }
         onConfirm={() => {
           setUndo((current) => ({ ...current, open: false }))
           move(undo.to)
+        }}
+      />
+
+      <ConfirmSheet
+        open={askPrice}
+        onOpenChange={setAskPrice}
+        title="Deliver without an amount?"
+        message="No amount is set on this order, and a delivered order cannot be edited, so the price could not be added afterwards."
+        confirmLabel="Deliver anyway"
+        cancelLabel="Not yet"
+        onConfirm={() => {
+          setAskPrice(false)
+          move('delivered')
         }}
       />
     </div>

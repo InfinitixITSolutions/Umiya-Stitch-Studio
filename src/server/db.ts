@@ -27,7 +27,7 @@ function pool(): pg.Pool {
   const connectionString = process.env.DATABASE_URL
   if (!connectionString) throw new Error('DATABASE_URL must be set (see .env.example).')
   if (!globalPool.umiyaPool) {
-    globalPool.umiyaPool = new pg.Pool({ connectionString, max: 5, idleTimeoutMillis: 10_000 })
+    globalPool.umiyaPool = new pg.Pool({ connectionString, max: 5, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 20_000, keepAlive: true })
     // An idle connection that Neon closed must not crash the server.
     globalPool.umiyaPool.on('error', (error) => console.error('Idle database connection failed:', error.message))
   }
@@ -40,6 +40,25 @@ function toDbError(error: unknown): DbError {
 }
 
 export type Row = Record<string, unknown>
+/**
+ * The error of a connection that was already closed when it was used (Neon puts an idle database to
+ * sleep, and a frozen server instance wakes up holding the old connection). The statement never ran.
+ */
+function isStaleConnection(error: unknown): boolean {
+  const e = error as { message?: string; code?: string }
+  return e?.code === 'ECONNRESET' || e?.code === 'EPIPE' || /Connection terminated unexpectedly/.test(e?.message ?? '')
+}
+
+/** Runs a statement on the pool, once more on a fresh connection when the first was already closed. */
+async function run(sql: string, params: unknown[]) {
+  try {
+    return await pool().query(sql, params)
+  } catch (error) {
+    if (!isStaleConnection(error)) throw error
+    return await pool().query(sql, params)
+  }
+}
+
 type Outcome<T> = { data: T; error: null } | { data: null; error: DbError }
 
 export type DB = {
@@ -89,7 +108,7 @@ function makeDb(userId: string | null, trusted: boolean): DB {
   const query = async <T = Row>(sql: string, params: unknown[] = []): Promise<T[]> => {
     allowed()
     try {
-      return (await pool().query(sql, params)).rows as T[]
+      return (await run(sql, params)).rows as T[]
     } catch (error) {
       throw toDbError(error)
     }
@@ -116,7 +135,7 @@ function makeDb(userId: string | null, trusted: boolean): DB {
         // pg turns a JS array into a Postgres array; JSON arguments must go as JSON text.
         return (type === 'jsonb' || type === 'json') && value !== null ? JSON.stringify(value) : value
       })
-      const result = await pool().query(
+      const result = await run(
         `select * from public.${fn}(${names.map((name, i) => `${name} => $${i + 1}`).join(', ')})`,
         values,
       )
@@ -146,7 +165,7 @@ export async function getDb(): Promise<DB> {
   if (!session) return makeDb(null, false)
 
   // Access can be withdrawn in SQL (delete the shop_members row), whatever cookie is out there.
-  const { rows } = await pool().query('select 1 from public.shop_members where user_id = $1 and role = $2', [session.sub, 'owner'])
+  const { rows } = await run('select 1 from public.shop_members where user_id = $1 and role = $2', [session.sub, 'owner'])
   return makeDb(rows.length > 0 ? session.sub : null, false)
 }
 

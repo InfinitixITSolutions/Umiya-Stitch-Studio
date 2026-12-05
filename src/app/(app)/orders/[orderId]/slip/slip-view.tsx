@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { SubmitButton } from '@/components/submit-button'
 import { Button } from '@/components/ui/button'
 import { formatFullDay } from '@/lib/dates'
-import { summarizeSnapshot } from '@/lib/measurement-values'
+import { displayValue, summarizeSnapshot } from '@/lib/measurement-values'
 import { formatMobile } from '@/lib/mobile'
 import { formatRupees, isUnpriced } from '@/lib/money'
 import { shareSlip } from '@/lib/share-slip'
@@ -20,12 +20,14 @@ const measurementsOf = (item: OrderItemDetail) => (item.snapshot ? summarizeSnap
 
 /**
  * The order as a paper slip, with Print and Share above it (each only when it is on in
- * Settings) and "Include measurements" for a slip that goes to the karigar.
+ * Settings). "Include measurements" adds them to the bill as one line per item; the
+ * Measurements tab is a sheet of its own, with every measurement large, for the karigar.
  */
 export function SlipView({ order, shop }: Props) {
   const checkboxId = useId()
   const slipRef = useRef<HTMLElement>(null)
   const [withMeasurements, setWithMeasurements] = useState(false)
+  const [view, setView] = useState<'bill' | 'measurements'>('bill')
   const [sharing, startShare] = useTransition()
   const hasMeasurements = order.items.some((item) => measurementsOf(item) !== '')
 
@@ -50,6 +52,24 @@ export function SlipView({ order, shop }: Props) {
       <style>{'@page { size: A5; margin: 8mm; }'}</style>
       <div className="grid gap-3 print:hidden">
         {hasMeasurements && (
+          <div role="group" aria-label="What to print" className="flex gap-1 rounded-xl bg-muted p-1">
+            {(['bill', 'measurements'] as const).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                aria-pressed={view === kind}
+                onClick={() => setView(kind)}
+                className={cn(
+                  'h-11 flex-1 rounded-lg text-base font-medium transition-colors',
+                  view === kind ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground',
+                )}
+              >
+                {kind === 'bill' ? 'Bill' : 'Measurements'}
+              </button>
+            ))}
+          </div>
+        )}
+        {hasMeasurements && view === 'bill' && (
           <label htmlFor={checkboxId} className="flex min-h-12 items-center gap-3 rounded-xl border bg-card px-4 text-base font-medium">
             <input
               id={checkboxId}
@@ -82,7 +102,11 @@ export function SlipView({ order, shop }: Props) {
           )}
         </div>
       </div>
-      <SlipPaper ref={slipRef} order={order} shop={shop} withMeasurements={withMeasurements} />
+      {hasMeasurements && view === 'measurements' ? (
+        <MeasurementSheet ref={slipRef} order={order} shop={shop} />
+      ) : (
+        <SlipPaper ref={slipRef} order={order} shop={shop} withMeasurements={withMeasurements} />
+      )}
     </>
   )
 }
@@ -100,8 +124,8 @@ function SlipPaper({ ref, order, shop, withMeasurements }: Props & { ref: Ref<HT
       <header className="grid justify-items-center gap-0.5 text-center">
         {/* eslint-disable-next-line @next/next/no-img-element -- a small saved picture (data URL), nothing to optimise */}
         {shop.logo && <img src={shop.logo} alt="" className="mb-1 max-h-16 w-auto max-w-40 object-contain" />}
-        <p className="text-xl font-bold break-words">{shop.name}</p>
-        {shop.address && <p className="text-sm break-words whitespace-pre-line">{shop.address}</p>}
+        <p className="text-xl font-bold wrap-anywhere">{shop.name}</p>
+        {shop.address && <p className="text-sm wrap-anywhere whitespace-pre-line">{shop.address}</p>}
         {shop.phone && <p className="text-sm tabular-nums">{shop.phone}</p>}
       </header>
 
@@ -111,7 +135,7 @@ function SlipPaper({ ref, order, shop, withMeasurements }: Props & { ref: Ref<HT
           Booked <span className="font-semibold whitespace-nowrap">{formatFullDay(order.bookingDate)}</span>
         </p>
         <div className="min-w-0">
-          <p className="font-semibold break-words">{names.join(', ')}</p>
+          <p className="font-semibold wrap-anywhere">{names.join(', ')}</p>
           <p className="text-sm tabular-nums">{formatMobile(order.mobile)}</p>
         </div>
         <p className="text-right text-sm">
@@ -161,7 +185,73 @@ function SlipPaper({ ref, order, shop, withMeasurements }: Props & { ref: Ref<HT
       </div>
 
       {order.notes && (
-        <p className="border-t border-black/30 pt-3 text-sm break-words whitespace-pre-line">
+        <p className="border-t border-black/30 pt-3 text-sm wrap-anywhere whitespace-pre-line">
+          <span className="font-semibold">Notes: </span>
+          {order.notes}
+        </p>
+      )}
+    </section>
+  )
+}
+
+/** The measurements of every piece, large and one block per piece: what the karigar cuts and stitches from. */
+function MeasurementSheet({ ref, order, shop }: Props & { ref: Ref<HTMLElement> }) {
+  const names = [...new Set(order.items.map((item) => item.personName))]
+  const pieces = order.items.flatMap((item) => {
+    const fields = (item.snapshot?.fields ?? []).flatMap((field) => {
+      const shown = displayValue(field.type, field.value)
+      return shown ? [{ id: field.id, label: field.label, shown }] : []
+    })
+    return fields.length > 0 ? [{ item, fields }] : []
+  })
+
+  return (
+    <section
+      ref={ref}
+      aria-label="Measurement sheet"
+      className="grid gap-4 rounded-xl border bg-white px-4 py-5 text-[15px] leading-snug text-black print:rounded-none print:border-0 print:p-0"
+    >
+      <header className="grid justify-items-center gap-0.5 text-center">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a small saved picture (data URL), nothing to optimise */}
+        {shop.logo && <img src={shop.logo} alt="" className="mb-1 max-h-12 w-auto max-w-32 object-contain" />}
+        <p className="text-xl font-bold wrap-anywhere">{shop.name}</p>
+        <p className="text-sm font-semibold tracking-wide uppercase">Measurements</p>
+      </header>
+
+      <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 border-y border-black/30 py-3">
+        <p className="text-lg font-bold tabular-nums">{`Slip #${order.slipNo}`}</p>
+        <p className="text-right text-sm">
+          Delivery <span className="font-semibold whitespace-nowrap">{formatFullDay(order.deliveryDate)}</span>
+        </p>
+        <div className="col-span-2 min-w-0">
+          <p className="font-semibold wrap-anywhere">{names.join(', ')}</p>
+          <p className="text-sm tabular-nums">{formatMobile(order.mobile)}</p>
+        </div>
+      </div>
+
+      {order.status === 'cancelled' && <p className="text-center text-lg font-bold tracking-widest">CANCELLED</p>}
+
+      {pieces.map(({ item, fields }) => (
+        <div key={item.id} className="grid gap-2 break-inside-avoid border-b border-black/20 pb-3 last:border-b-0">
+          <p className="text-lg font-bold wrap-anywhere">
+            {item.name}
+            {item.qty > 1 && <span className="tabular-nums">{` ×${item.qty}`}</span>}
+            {names.length > 1 && <span className="font-semibold">{` · ${item.personName}`}</span>}
+          </p>
+          <dl className="grid grid-cols-3 gap-x-3 gap-y-2.5">
+            {fields.map((field) => (
+              <div key={field.id} className="min-w-0">
+                <dt className="text-xs wrap-anywhere">{field.label}</dt>
+                <dd className="text-xl font-bold wrap-anywhere tabular-nums">{field.shown}</dd>
+              </div>
+            ))}
+          </dl>
+          {item.notes && <p className="text-sm wrap-anywhere">{item.notes}</p>}
+        </div>
+      ))}
+
+      {order.notes && (
+        <p className="border-t border-black/30 pt-3 text-sm wrap-anywhere whitespace-pre-line">
           <span className="font-semibold">Notes: </span>
           {order.notes}
         </p>
@@ -176,8 +266,8 @@ function ItemRows({ item, showPerson, measurements }: { item: OrderItemDetail; s
     <>
       <tr className={cn('align-top', !measurements && 'border-b border-black/10')}>
         <td className="py-1.5 pr-2">
-          <p className="font-semibold break-words">{item.name}</p>
-          {details && <p className="text-sm break-words">{details}</p>}
+          <p className="font-semibold wrap-anywhere">{item.name}</p>
+          {details && <p className="text-sm wrap-anywhere">{details}</p>}
         </td>
         <td className="py-1.5 text-right">{item.qty}</td>
         <td className="py-1.5 text-right">{item.ratePaise === 0 ? '' : formatRupees(item.ratePaise)}</td>
@@ -185,7 +275,7 @@ function ItemRows({ item, showPerson, measurements }: { item: OrderItemDetail; s
       </tr>
       {measurements && (
         <tr className="border-b border-black/10">
-          <td colSpan={4} className="pb-1.5 text-sm break-words">
+          <td colSpan={4} className="pb-1.5 text-sm wrap-anywhere">
             {measurements}
           </td>
         </tr>
