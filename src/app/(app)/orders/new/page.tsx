@@ -10,7 +10,7 @@ import { todayIso } from '@/lib/dates'
 import { formatMobile } from '@/lib/mobile'
 import { getCustomer, getMeasurementBaselines } from '@/server/customers'
 import { listGarments } from '@/server/garments'
-import { createClient } from '@/server/supabase'
+import { getDb } from '@/server/db'
 
 export const metadata: Metadata = { title: 'New order · Umiya Stitch Studio' }
 
@@ -40,7 +40,7 @@ async function NewOrder({ searchParams }: Pick<Props, 'searchParams'>) {
   const accountId = typeof query.account === 'string' ? query.account : null
   if (!accountId) return <PickCustomer />
 
-  const db = await createClient()
+  const db = await getDb()
   const customer = await getCustomer(db, accountId)
   if (!customer) notFound()
 

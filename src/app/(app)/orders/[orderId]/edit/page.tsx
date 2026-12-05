@@ -13,7 +13,7 @@ import { isLocked } from '@/lib/order-status'
 import { getCustomer, getMeasurementBaselines } from '@/server/customers'
 import { listGarments } from '@/server/garments'
 import { getOrder } from '@/server/orders'
-import { createClient } from '@/server/supabase'
+import { getDb } from '@/server/db'
 
 export const metadata: Metadata = { title: 'Edit order · Umiya Stitch Studio' }
 
@@ -30,7 +30,7 @@ export default function EditOrderPage({ params }: Props) {
 
 async function EditOrder({ params }: Pick<Props, 'params'>) {
   const { orderId } = await params
-  const db = await createClient()
+  const db = await getDb()
   const order = await getOrder(db, orderId)
   if (!order) notFound()
 

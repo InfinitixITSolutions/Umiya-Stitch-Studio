@@ -10,15 +10,13 @@
     "test": "vitest run --project unit",
     "test:db": "vitest run --project db",
     "test:e2e": "playwright test",
-    "db:types": "supabase gen types typescript --linked > src/types/database.ts",
-    "db:types:local": "supabase gen types typescript --local > src/types/database.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "node --env-file=.env.local scripts/migrate.mjs",
+    "db:owner": "node --env-file=.env.local scripts/create-owner.mjs"
   },
   "dependencies": {
     "@googleapis/drive": "^27.1.0",
     "@hookform/resolvers": "^7.0.10",
-    "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.120.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "date-fns": "^4.4.0",
@@ -27,6 +25,7 @@
     "lucide-react": "^1.87.0",
     "next": "16.5.0",
     "next-themes": "^0.4.6",
+    "pg": "^8.23.1",
     "radix-ui": "^1.8.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -54,8 +53,6 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "jsdom": "^29.1.1",
-    "pg": "^8.23.1",
-    "supabase": "^3.5.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"

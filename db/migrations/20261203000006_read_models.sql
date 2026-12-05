@@ -141,6 +141,3 @@ join public.order_totals t on t.order_id = o.id
 where o.status in ('booked', 'ready')
 order by o.delivery_date, o.slip_no;
 
-grant select on public.person_orders to authenticated, service_role;
-grant select on public.due_orders to authenticated, service_role;
-grant execute on function public.search_customers(text, text, integer) to authenticated, service_role;

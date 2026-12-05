@@ -252,9 +252,3 @@ begin
 end;
 $$;
 
-grant execute on function public.add_garment(text) to authenticated, service_role;
-grant execute on function public.add_field(uuid, text, public.field_type, text[]) to authenticated, service_role;
-grant execute on function public.update_field(uuid, text, public.field_type, text[]) to authenticated, service_role;
-grant execute on function public.fields_in_use(uuid) to authenticated, service_role;
-grant execute on function public.reorder_garments(uuid[]) to authenticated, service_role;
-grant execute on function public.reorder_fields(uuid, uuid[]) to authenticated, service_role;

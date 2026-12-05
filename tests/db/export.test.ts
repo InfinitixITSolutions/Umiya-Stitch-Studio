@@ -1,20 +1,10 @@
-import { createClient } from '@supabase/supabase-js'
 import ExcelJS from 'exceljs'
 import { BACKUP_TABLES, exportAll } from '@/server/backup/export'
-import type { Database } from '@/types/database'
+import { createServiceDb } from '@/server/db'
 import { asOwner } from './helpers'
 
-// Reads through the API with the service role, as the weekly job does; the counts are checked
-// against the database itself (as postgres, through TEST_DATABASE_URL).
-function serviceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) throw new Error('NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are needed in .env.test.local')
-  return createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
-}
-
 it('exports every backup table', async () => {
-  const { json, xlsx, counts } = await exportAll(serviceClient())
+  const { json, xlsx, counts } = await exportAll(createServiceDb())
 
   expect(Object.keys(counts).sort()).toEqual([...BACKUP_TABLES].sort())
   expect(counts.garment_types).toBeGreaterThanOrEqual(8)

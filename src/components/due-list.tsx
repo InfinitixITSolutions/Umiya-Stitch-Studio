@@ -5,7 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { deliveryTone, formatDay, todayIso, type DeliveryTone } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 import { listDueOrders } from '@/server/orders'
-import { createClient } from '@/server/supabase'
+import { getDb } from '@/server/db'
 
 const TONE_CLASS: Record<DeliveryTone, string> = {
   overdue: 'text-red-700',
@@ -22,7 +22,7 @@ function dueLabel(tone: DeliveryTone, deliveryDate: string): string {
 
 /** Open orders on the home screen, overdue first, each with what is still to be paid. */
 export async function DueList() {
-  const db = await createClient()
+  const db = await getDb()
   const orders = await listDueOrders(db)
   const today = todayIso()
 

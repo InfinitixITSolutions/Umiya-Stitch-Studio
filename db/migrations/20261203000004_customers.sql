@@ -191,9 +191,3 @@ select distinct on (ms.person_id, ms.garment_type_id)
 from public.measurement_sets ms
 order by ms.person_id, ms.garment_type_id, ms.taken_at desc, ms.id desc;
 
-grant execute on function public.measurement_value_ok(public.field_type, jsonb) to authenticated, service_role;
-grant execute on function public.create_customer(text, text, text) to authenticated, service_role;
-grant execute on function public.add_person(uuid, text) to authenticated, service_role;
-grant execute on function public.save_measurements(uuid, uuid, jsonb, uuid) to authenticated, service_role;
-grant execute on function public.move_person(uuid, text) to authenticated, service_role;
-grant select on public.person_current_measurements to authenticated, service_role;

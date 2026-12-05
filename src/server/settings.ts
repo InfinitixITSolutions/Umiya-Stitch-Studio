@@ -1,7 +1,7 @@
 import 'server-only'
 import type { FieldType } from '@/lib/measurement-values'
 import { isUuid } from '@/server/customers'
-import type { DB } from '@/server/supabase'
+import type { DB } from '@/server/db'
 
 type BackupRun = { ran_at: string; ok: boolean }
 
@@ -15,18 +15,16 @@ export type SlipSettings = {
 }
 
 export async function getSlipSettings(db: DB): Promise<SlipSettings> {
-  const { data, error } = await db
-    .from('shop_settings')
-    .select('name, address, phone, print_enabled, share_enabled')
-    .eq('id', 1)
-    .single()
-  if (error) throw new Error(`Could not load the shop settings: ${error.message}`)
+  const [row] = await db.query<{ name: string; address: string; phone: string; print_enabled: boolean; share_enabled: boolean }>(
+    'select name, address, phone, print_enabled, share_enabled from public.shop_settings where id = 1',
+  )
+  if (!row) throw new Error('Could not load the shop settings: no settings row')
   return {
-    name: data.name,
-    address: data.address,
-    phone: data.phone,
-    printEnabled: data.print_enabled,
-    shareEnabled: data.share_enabled,
+    name: row.name,
+    address: row.address,
+    phone: row.phone,
+    printEnabled: row.print_enabled,
+    shareEnabled: row.share_enabled,
   }
 }
 
@@ -42,32 +40,30 @@ export type ShopSettings = SlipSettings & {
 export async function getShopSettings(db: DB): Promise<ShopSettings> {
   const [shop, slip, last, lastGood] = await Promise.all([
     getSlipSettings(db),
-    db.rpc('next_slip_no'),
-    db.from('backup_runs').select('ran_at, ok').order('ran_at', { ascending: false }).limit(1).maybeSingle(),
-    db.from('backup_runs').select('ran_at, ok').eq('ok', true).order('ran_at', { ascending: false }).limit(1).maybeSingle(),
+    db.rpc<number>('next_slip_no'),
+    db.query<BackupRun>('select ran_at, ok from public.backup_runs order by ran_at desc limit 1'),
+    db.query<BackupRun>('select ran_at, ok from public.backup_runs where ok order by ran_at desc limit 1'),
   ])
   if (slip.error) throw new Error(`Could not read the next slip number: ${slip.error.message}`)
-  if (last.error || lastGood.error) throw new Error(`Could not load backups: ${(last.error ?? lastGood.error)?.message}`)
 
-  return { ...shop, nextSlipNo: slip.data, lastBackup: last.data, lastGoodBackup: lastGood.data }
+  return { ...shop, nextSlipNo: slip.data, lastBackup: last[0] ?? null, lastGoodBackup: lastGood[0] ?? null }
 }
 
 export type SettingsGarment = { id: string; name: string; archived: boolean; fieldCount: number }
 
 /** Every garment, archived ones too, in the shop's order, with how many fields each has in use. */
 export async function listSettingsGarments(db: DB): Promise<SettingsGarment[]> {
-  const { data, error } = await db
-    .from('garment_types')
-    .select('id, name, archived_at, measurement_fields(id, archived_at)')
-    .order('sort_order')
-    .order('name')
-  if (error) throw new Error(`Could not load garments: ${error.message}`)
-
-  return data.map((garment) => ({
+  const rows = await db.query<{ id: string; name: string; archived_at: string | null; field_count: number }>(
+    `select g.id, g.name, g.archived_at,
+            (select count(*)::int from public.measurement_fields f
+              where f.garment_type_id = g.id and f.archived_at is null) as field_count
+       from public.garment_types g order by g.sort_order, g.name`,
+  )
+  return rows.map((garment) => ({
     id: garment.id,
     name: garment.name,
     archived: garment.archived_at !== null,
-    fieldCount: garment.measurement_fields.filter((field) => field.archived_at === null).length,
+    fieldCount: garment.field_count,
   }))
 }
 
@@ -93,36 +89,38 @@ export type SettingsGarmentDetail = {
 /** One garment with all its fields, for its settings page; null when there is no such garment. */
 export async function getSettingsGarment(db: DB, garmentId: string): Promise<SettingsGarmentDetail | null> {
   if (!isUuid(garmentId)) return null
-  const [garment, inUse] = await Promise.all([
-    db
-      .from('garment_types')
-      .select('id, name, archived_at, measurement_fields(id, label, field_type, choices, sort_order, archived_at)')
-      .eq('id', garmentId)
-      .maybeSingle(),
-    db.rpc('fields_in_use', { p_garment_type_id: garmentId }),
+  const [garments, rows, inUse] = await Promise.all([
+    db.query<{ id: string; name: string; archived_at: string | null }>(
+      'select id, name, archived_at from public.garment_types where id = $1',
+      [garmentId],
+    ),
+    db.query<{ id: string; label: string; field_type: FieldType; choices: string[] | null; archived_at: string | null }>(
+      `select id, label, field_type, choices, archived_at from public.measurement_fields
+        where garment_type_id = $1 order by sort_order, label`,
+      [garmentId],
+    ),
+    db.rpc<string[]>('fields_in_use', { p_garment_type_id: garmentId }),
   ])
-  if (garment.error) throw new Error(`Could not load the garment: ${garment.error.message}`)
   if (inUse.error) throw new Error(`Could not check which fields are in use: ${inUse.error.message}`)
-  if (!garment.data) return null
+  const garment = garments[0]
+  if (!garment) return null
 
   const used = new Set(inUse.data)
-  const fields = garment.data.measurement_fields
-    .sort((a, b) => a.sort_order - b.sort_order || a.label.localeCompare(b.label))
-    .map(
-      (field): SettingsField => ({
-        id: field.id,
-        label: field.label,
-        type: field.field_type,
-        choices: field.choices ?? [],
-        archived: field.archived_at !== null,
-        inUse: used.has(field.id),
-      }),
-    )
+  const fields = rows.map(
+    (field): SettingsField => ({
+      id: field.id,
+      label: field.label,
+      type: field.field_type,
+      choices: field.choices ?? [],
+      archived: field.archived_at !== null,
+      inUse: used.has(field.id),
+    }),
+  )
 
   return {
-    id: garment.data.id,
-    name: garment.data.name,
-    archived: garment.data.archived_at !== null,
+    id: garment.id,
+    name: garment.name,
+    archived: garment.archived_at !== null,
     fields: fields.filter((field) => !field.archived),
     archivedFields: fields.filter((field) => field.archived),
   }

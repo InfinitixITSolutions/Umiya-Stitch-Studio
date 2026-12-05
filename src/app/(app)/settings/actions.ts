@@ -20,7 +20,7 @@ import {
   type FieldInput,
   type ShopInput,
 } from '@/lib/settings-schema'
-import { createClient, getUserId, type DB } from '@/server/supabase'
+import { getDb, getUserId, type DB } from '@/server/db'
 
 const CHECK = 'Check the highlighted fields.'
 const uuid = z.guid()
@@ -28,7 +28,7 @@ const idList = z.array(uuid).max(500)
 
 /** The signed-in user's client, or null when the session has ended. */
 async function signedIn(): Promise<DB | null> {
-  const db = await createClient()
+  const db = await getDb()
   return (await getUserId(db)) ? db : null
 }
 
@@ -47,11 +47,10 @@ export async function saveShopAction(input: ShopInput): Promise<ActionResult<nul
   const db = await signedIn()
   if (!db) return fail(LOGGED_OUT_MESSAGE)
 
-  const { data, error } = await db
-    .from('shop_settings')
-    .update({ ...parsed.data, updated_at: new Date().toISOString() })
-    .eq('id', 1)
-    .select('id')
+  const { data, error } = await db.attempt(
+    'update public.shop_settings set name = $1, address = $2, phone = $3, updated_at = now() where id = 1 returning id',
+    [parsed.data.name, parsed.data.address, parsed.data.phone],
+  )
   if (error || data.length === 0) return notSaved('save shop', error)
   refresh()
   return ok(null)
@@ -83,7 +82,7 @@ export async function addGarmentAction(name: string): Promise<ActionResult<{ gar
   const db = await signedIn()
   if (!db) return fail(LOGGED_OUT_MESSAGE)
 
-  const { data, error } = await db.rpc('add_garment', { p_name: parsed.data })
+  const { data, error } = await db.rpc<string>('add_garment', { p_name: parsed.data })
   if (error) {
     if (error.message === 'name_taken' || isDuplicate(error)) return fail(CHECK, { name: SETTINGS_MESSAGES.garmentNameTaken })
     if (error.message === 'name_required') return fail(CHECK, { name: SETTINGS_MESSAGES.garmentName })
@@ -100,7 +99,7 @@ export async function renameGarmentAction(garmentId: string, name: string): Prom
   const db = await signedIn()
   if (!db) return fail(LOGGED_OUT_MESSAGE)
 
-  const { data, error } = await db.from('garment_types').update({ name: parsed.data }).eq('id', garmentId).select('id')
+  const { data, error } = await db.attempt('update public.garment_types set name = $1 where id = $2 returning id', [parsed.data, garmentId])
   if (isDuplicate(error)) return fail(CHECK, { name: SETTINGS_MESSAGES.garmentNameTaken })
   if (error || data.length === 0) return notSaved('rename garment', error)
   refresh()
@@ -154,7 +153,7 @@ export async function addFieldAction(garmentId: string, field: FieldInput): Prom
   if (!db) return fail(LOGGED_OUT_MESSAGE)
 
   const { label, type, choices } = parsed.data
-  const { data, error } = await db.rpc('add_field', {
+  const { data, error } = await db.rpc<string>('add_field', {
     p_garment_type_id: garmentId,
     p_label: label,
     p_type: type,
@@ -216,12 +215,11 @@ export async function setToggleAction(key: 'print_enabled' | 'share_enabled', on
   const db = await signedIn()
   if (!db) return fail(LOGGED_OUT_MESSAGE)
 
-  const change = parsedKey.data === 'print_enabled' ? { print_enabled: on } : { share_enabled: on }
-  const { data, error } = await db
-    .from('shop_settings')
-    .update({ ...change, updated_at: new Date().toISOString() })
-    .eq('id', 1)
-    .select('id')
+  // The column name comes from the two-value schema above, never from the visitor.
+  const { data, error } = await db.attempt(
+    `update public.shop_settings set ${parsedKey.data} = $1, updated_at = now() where id = 1 returning id`,
+    [on],
+  )
   if (error || data.length === 0) return notSaved(`set ${parsedKey.data}`, error)
   refresh()
   return ok(null)
@@ -240,11 +238,11 @@ async function setArchived(
   const db = await signedIn()
   if (!db) return fail(LOGGED_OUT_MESSAGE)
 
-  const archivedAt = archived ? new Date().toISOString() : null
-  const { data, error } =
-    table === 'garment_types'
-      ? await db.from('garment_types').update({ archived_at: archivedAt }).eq('id', id).select('id')
-      : await db.from('measurement_fields').update({ archived_at: archivedAt }).eq('id', id).select('id')
+  // `table` is one of the two names in the type above, never from the visitor.
+  const { data, error } = await db.attempt(
+    `update public.${table} set archived_at = ${archived ? 'now()' : 'null'} where id = $1 returning id`,
+    [id],
+  )
   if (isDuplicate(error)) {
     return fail(table === 'garment_types' ? SETTINGS_MESSAGES.restoreGarmentTaken : SETTINGS_MESSAGES.restoreFieldTaken)
   }

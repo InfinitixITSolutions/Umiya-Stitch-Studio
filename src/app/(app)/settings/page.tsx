@@ -4,7 +4,7 @@ import { BrandHeader } from '@/components/page-header'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { getShopSettings, listSettingsGarments } from '@/server/settings'
-import { createClient } from '@/server/supabase'
+import { getDb } from '@/server/db'
 import { BackupLine } from './backup-line'
 import { GarmentList } from './garment-list'
 import { LogOut } from './log-out'
@@ -31,7 +31,7 @@ export default function SettingsPage() {
 }
 
 async function Settings() {
-  const db = await createClient()
+  const db = await getDb()
   const [shop, garments] = await Promise.all([getShopSettings(db), listSettingsGarments(db)])
 
   return (

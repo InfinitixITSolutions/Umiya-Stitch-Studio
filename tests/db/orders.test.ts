@@ -252,7 +252,7 @@ it('audits deleted payments and allows overpayment', async () => {
     await expect(q(`select add_payment($1, 0, 'cash', '2026-12-04', '')`, [o.orderId])).rejects.toThrow(/bad_amount/)
     const [{ add_payment: paymentId }] = await q(`select add_payment($1, 300000, 'upi', '2026-12-04', '')`, [o.orderId])
     expect((await totals(q, o.orderId)).balance_paise).toBe(-30000)
-    await q(`select delete_payment($1)`, [paymentId])
+    await q(`select delete_payment($1, $2)`, [paymentId, randomUUID()])
     const audit = await q(`select amount_paise, method, deleted_by from payment_audit where order_id = $1`, [o.orderId])
     expect(audit).toHaveLength(1)
     expect(audit[0].amount_paise).toBe(300000)
@@ -271,11 +271,5 @@ it('slip start only moves forward', async () => {
     expect((await q(`select next_slip_no() as n`))[0].n).toBe(max + 10)
     const next = await newOrder(q)
     expect(next.slipNo).toBe(max + 10)
-  })
-})
-
-it('does not let a signed-in non-member move the slip number', async () => {
-  await withUser({ member: false }, async (q) => {
-    await expect(q(`select set_slip_start(999999)`)).rejects.toThrow(/not_allowed/)
   })
 })

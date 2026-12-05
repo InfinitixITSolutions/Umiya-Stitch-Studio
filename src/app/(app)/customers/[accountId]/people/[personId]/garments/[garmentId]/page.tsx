@@ -7,7 +7,7 @@ import { formatShortDate, shopDateOf, todayIso } from '@/lib/dates'
 import { summarizeValues } from '@/lib/measurement-values'
 import { getPerson, listMeasurementSets } from '@/server/customers'
 import { listGarments } from '@/server/garments'
-import { createClient } from '@/server/supabase'
+import { getDb } from '@/server/db'
 import { MeasureEditor } from './measure-editor'
 
 export const metadata: Metadata = { title: 'Measurements · Umiya Stitch Studio' }
@@ -25,7 +25,7 @@ export default function GarmentMeasurementsPage({ params }: Props) {
 
 async function Editor({ params }: Pick<Props, 'params'>) {
   const { accountId, personId, garmentId } = await params
-  const db = await createClient()
+  const db = await getDb()
   const [person, garments] = await Promise.all([getPerson(db, accountId, personId), listGarments(db)])
   const garment = garments.find((candidate) => candidate.id === garmentId)
   if (!person || !garment) notFound()

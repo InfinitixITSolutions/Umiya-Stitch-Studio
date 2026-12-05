@@ -58,9 +58,3 @@ it('rejects malformed measurement values and bad input', async () => {
     await expect(q(`select * from create_customer('9825011117','  ')`)).rejects.toThrow(/name_required/)
   })
 })
-
-it('does nothing for a signed-in user who is not a shop member', async () => {
-  await withUser({ member: false }, async (q) => {
-    await expect(q(`select * from create_customer('9825011118','Intruder')`)).rejects.toThrow(/row-level security/)
-  })
-})

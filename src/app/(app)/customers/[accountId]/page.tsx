@@ -21,7 +21,7 @@ import {
   type PersonOrder,
 } from '@/server/customers'
 import { listGarments } from '@/server/garments'
-import { createClient } from '@/server/supabase'
+import { getDb } from '@/server/db'
 import { AddMember } from './add-member'
 import { PersonMenu } from './person-menu'
 
@@ -38,7 +38,7 @@ export default function CustomerPage({ params, searchParams }: Props) {
 
 async function Customer({ params, searchParams }: Pick<Props, 'params' | 'searchParams'>) {
   const [{ accountId }, query] = await Promise.all([params, searchParams])
-  const db = await createClient()
+  const db = await getDb()
   const customer = await getCustomer(db, accountId)
   if (!customer) notFound()
 
@@ -116,7 +116,7 @@ function FamilyRow({ customer, selectedId }: { customer: CustomerData; selectedI
 }
 
 async function PersonDetails({ accountId, person }: { accountId: string; person: CustomerPerson }) {
-  const db = await createClient()
+  const db = await getDb()
   const [garments, current, orders] = await Promise.all([
     listGarments(db),
     getCurrentMeasurements(db, person.id),
