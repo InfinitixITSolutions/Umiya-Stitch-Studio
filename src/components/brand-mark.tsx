@@ -7,6 +7,6 @@ import { cn } from '@/lib/utils'
 export function BrandMark({ className }: { className?: string }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- the picture is served by our own route and changes when Settings does
-    <img src="/logo.png" alt="" aria-hidden className={cn('shrink-0 rounded-2xl object-contain', className)} />
+    <img src="/logo.png" alt="" aria-hidden className={cn('w-auto shrink-0 rounded-2xl object-contain', className)} />
   )
 }

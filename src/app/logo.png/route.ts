@@ -18,7 +18,8 @@ export async function GET(request: Request) {
     .catch(() => [undefined])
   const match = row?.logo ? DATA_URL.exec(row.logo) : null
   if (!row?.logo || !match) {
-    return Response.redirect(new URL('/icons/icon-512.png', request.url), 307)
+    // Not cached: a logo uploaded a moment later, or a database that was still waking up, must not be remembered as "no logo".
+    return new Response(null, { status: 307, headers: { Location: '/icons/icon-512.png', 'Cache-Control': 'no-store' } })
   }
 
   // A new logo shows within a minute or so (the CDN keeps the last one that long).
