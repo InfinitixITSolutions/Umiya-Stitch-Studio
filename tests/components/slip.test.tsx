@@ -179,3 +179,34 @@ it('says when sharing failed', async () => {
 
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not share the slip. Try again.'))
 })
+
+it('has a separate measurement sheet to print, only when there are measurements', async () => {
+  const snapshot = {
+    garment: 'Shirt',
+    fields: [
+      { id: 'f1', label: 'Length', type: 'number' as const, value: { v: 28, loose: false } },
+      { id: 'f2', label: 'Chest', type: 'number' as const, value: { v: 38.5, loose: true } },
+    ],
+  }
+  const user = userEvent.setup()
+  const { unmount } = render(<SlipView order={order({ items: [item({ snapshot }), item({ id: 'i2', name: 'Pant' })] })} shop={shop} />)
+
+  await user.click(screen.getByRole('button', { name: 'Measurements' }))
+
+  const sheet = screen.getByRole('region', { name: 'Measurement sheet' })
+  expect(sheet).toHaveTextContent('Slip #1745')
+  expect(within(sheet).getByText('Length')).toBeInTheDocument()
+  expect(within(sheet).getByText('38½+')).toBeInTheDocument()
+  // Pant has no measurements, so it has no block; no prices are on this sheet.
+  expect(sheet).not.toHaveTextContent('Pant')
+  expect(sheet).not.toHaveTextContent('₹')
+  expect(screen.queryByRole('region', { name: 'Slip' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Print' })).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Bill' }))
+  expect(screen.getByRole('region', { name: 'Slip' })).toBeInTheDocument()
+  unmount()
+
+  render(<SlipView order={order()} shop={shop} />)
+  expect(screen.queryByRole('button', { name: 'Measurements' })).not.toBeInTheDocument()
+})
