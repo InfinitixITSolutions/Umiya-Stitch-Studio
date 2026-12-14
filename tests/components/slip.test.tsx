@@ -46,6 +46,7 @@ function order(over: Partial<OrderDetail> = {}): OrderDetail {
     bookingDate: '2026-12-03',
     deliveryDate: '2026-12-10',
     adjustmentPaise: 0,
+    fixedTotalPaise: null,
     notes: '',
     updatedAt: '2026-12-03T06:30:00Z',
     itemsPaise: 280000,
@@ -130,7 +131,7 @@ it('adds the measurements only when asked', async () => {
 
   await user.click(screen.getByRole('checkbox', { name: 'Include measurements' }))
 
-  expect(slip()).toHaveTextContent('Length 28 · Chest 38½+')
+  expect(slip()).toHaveTextContent('Length 28 · Chest 38.5+')
 })
 
 it('offers no measurements when the order has none', () => {
@@ -195,8 +196,11 @@ it('has a separate measurement sheet to print, only when there are measurements'
 
   const sheet = screen.getByRole('region', { name: 'Measurement sheet' })
   expect(sheet).toHaveTextContent('Slip #1745')
+  // The same shop heading as the bill: name, address and phone.
+  expect(sheet).toHaveTextContent('Gundawadi Main Road, Rajkot')
+  expect(sheet).toHaveTextContent('98898 34334')
   expect(within(sheet).getByText('Length')).toBeInTheDocument()
-  expect(within(sheet).getByText('38½+')).toBeInTheDocument()
+  expect(within(sheet).getByText('38.5+')).toBeInTheDocument()
   // Pant has no measurements, so it has no block; no prices are on this sheet.
   expect(sheet).not.toHaveTextContent('Pant')
   expect(sheet).not.toHaveTextContent('₹')
@@ -209,4 +213,27 @@ it('has a separate measurement sheet to print, only when there are measurements'
 
   render(<SlipView order={order()} shop={shop} />)
   expect(screen.queryByRole('button', { name: 'Measurements' })).not.toBeInTheDocument()
+})
+
+it('shows only the total, without rates or amounts, when the order has one total', () => {
+  render(
+    <SlipView
+      order={order({
+        fixedTotalPaise: 250000,
+        itemsPaise: 0,
+        totalPaise: 250000,
+        balancePaise: 150000,
+        items: [item({ ratePaise: 0 }), item({ id: 'i2', name: 'Pant', qty: 1, ratePaise: 0 })],
+      })}
+      shop={shop}
+    />,
+  )
+
+  expect(screen.queryByRole('columnheader', { name: 'Rate' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('columnheader', { name: 'Amount' })).not.toBeInTheDocument()
+  expect(screen.getByRole('columnheader', { name: 'Qty' })).toBeInTheDocument()
+  expect(slip()).toHaveTextContent('Shirt')
+  expect(slip()).toHaveTextContent('Total₹2,500')
+  expect(slip()).toHaveTextContent('Paid₹1,000')
+  expect(slip()).toHaveTextContent('Remaining₹1,500')
 })

@@ -46,7 +46,7 @@ export async function addMember(page: Page, name: string) {
 export const garmentRow = (page: Page, garment: string) =>
   page.getByRole('region', { name: 'Measurements' }).getByRole('link', { name: new RegExp(`^${garment}`) })
 
-/** On a customer page: saves measurements for one garment, e.g. { Chest: '33½' }, and comes back. */
+/** On a customer page: saves measurements for one garment, e.g. { Chest: '33.5' }, and comes back. */
 export async function saveMeasurements(page: Page, garment: string, values: Record<string, string>) {
   await garmentRow(page, garment).click()
   await expect(page.getByRole('heading', { name: garment, exact: true })).toBeVisible()

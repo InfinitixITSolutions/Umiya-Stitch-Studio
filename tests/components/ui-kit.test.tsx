@@ -17,18 +17,18 @@ describe('MeasureInput', () => {
     const onChange = vi.fn()
     const { rerender } = render(<MeasureInput label="Chest" value="39" onChange={onChange} />)
     await user.click(screen.getByLabelText('Chest'))
-    await user.click(screen.getByRole('button', { name: '½' }))
-    expect(onChange).toHaveBeenLastCalledWith('39½')
+    await user.click(screen.getByRole('button', { name: '.5' }))
+    expect(onChange).toHaveBeenLastCalledWith('39.5')
     rerender(<MeasureInput label="Chest" value="39.3" onChange={onChange} />)
     await user.tab()
-    expect(screen.getByText('Use a whole number with ¼, ½ or ¾')).toBeInTheDocument()
+    expect(screen.getByText('Use a number like 39, 39.25, 39.5 or 39.75')).toBeInTheDocument()
     expect(screen.getByLabelText('Chest')).toHaveAttribute('inputmode', 'decimal')
   })
 
   it('shows chips only while focused and keeps the keyboard on the field', async () => {
     const user = userEvent.setup()
     function Field() {
-      const [value, setValue] = useState('19½')
+      const [value, setValue] = useState('19.5')
       return <MeasureInput label="Waist" value={value} onChange={setValue} />
     }
     render(<Field />)
@@ -36,24 +36,24 @@ describe('MeasureInput', () => {
 
     await user.click(screen.getByLabelText('Waist'))
     await user.click(screen.getByRole('button', { name: '+' }))
-    expect(screen.getByLabelText('Waist')).toHaveValue('19½+')
+    expect(screen.getByLabelText('Waist')).toHaveValue('19.5+')
     expect(screen.getByLabelText('Waist')).toHaveFocus()
 
     await user.tab()
     expect(screen.queryByRole('button', { name: '+' })).not.toBeInTheDocument()
   })
 
-  it('writes a typed value in shop notation when leaving the field', async () => {
+  it('writes a typed value tidily when leaving the field', async () => {
     const user = userEvent.setup()
     function Field() {
       const [value, setValue] = useState('')
       return <MeasureInput label="Seat" value={value} onChange={setValue} />
     }
     render(<Field />)
-    await user.type(screen.getByLabelText('Seat'), '40.5')
+    await user.type(screen.getByLabelText('Seat'), '40.50')
     await user.tab()
-    expect(screen.getByLabelText('Seat')).toHaveValue('40½')
-    expect(screen.queryByText('Use a whole number with ¼, ½ or ¾')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Seat')).toHaveValue('40.5')
+    expect(screen.queryByText('Use a number like 39, 39.25, 39.5 or 39.75')).not.toBeInTheDocument()
   })
 })
 

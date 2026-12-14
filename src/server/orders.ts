@@ -78,6 +78,8 @@ export type OrderDetail = {
   bookingDate: string
   deliveryDate: string
   adjustmentPaise: number
+  /** The one amount the whole order costs; null when each item has its rate. */
+  fixedTotalPaise: number | null
   notes: string
   updatedAt: string
   itemsPaise: number
@@ -101,12 +103,13 @@ export async function getOrder(db: DB, orderId: string): Promise<OrderDetail | n
       booking_date: string
       delivery_date: string
       adjustment_paise: number
+      fixed_total_paise: number | null
       notes: string
       updated_at: string
       mobile: string | null
     }>(
       `select o.id, o.slip_no, o.status, o.account_id, o.booking_date, o.delivery_date, o.adjustment_paise,
-              o.notes, o.updated_at, a.mobile
+              o.fixed_total_paise, o.notes, o.updated_at, a.mobile
          from public.orders o left join public.accounts a on a.id = o.account_id
         where o.id = $1`,
       [orderId],
@@ -151,6 +154,7 @@ export async function getOrder(db: DB, orderId: string): Promise<OrderDetail | n
     bookingDate: row.booking_date,
     deliveryDate: row.delivery_date,
     adjustmentPaise: row.adjustment_paise,
+    fixedTotalPaise: row.fixed_total_paise,
     notes: row.notes,
     updatedAt: row.updated_at,
     itemsPaise: sums?.items_paise ?? 0,

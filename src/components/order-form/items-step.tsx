@@ -11,7 +11,7 @@ import { toAsciiDigits } from '@/lib/digits'
 import type { GarmentDef } from '@/lib/measurement-values'
 import { formatRupees } from '@/lib/money'
 import { itemDisplayName, type DraftItem, type FormErrors } from '@/lib/order-draft'
-import { MAX_QTY } from '@/lib/order-schema'
+import { MAX_QTY, type PricingMode } from '@/lib/order-schema'
 import { cn } from '@/lib/utils'
 
 export type OrderPerson = { id: string; name: string }
@@ -20,6 +20,8 @@ type Props = {
   formId: string
   headingRef: Ref<HTMLHeadingElement>
   items: DraftItem[]
+  /** With one total per order the items carry no rate: it is typed on the last step. */
+  pricing: PricingMode
   people: OrderPerson[]
   personNames: Record<string, string>
   garments: GarmentDef[]
@@ -41,6 +43,7 @@ export function ItemsStep({
   formId,
   headingRef,
   items,
+  pricing,
   people,
   personNames,
   garments,
@@ -129,6 +132,7 @@ export function ItemsStep({
               <ItemLine
                 formId={formId}
                 item={item}
+                showRate={pricing === 'item'}
                 name={itemDisplayName(item, garments)}
                 personName={showPeople ? (personNames[item.personId] ?? null) : null}
                 nameError={errors[`items.${index}.itemName`]}
@@ -148,6 +152,7 @@ export function ItemsStep({
 function ItemLine({
   formId,
   item,
+  showRate,
   name,
   personName,
   nameError,
@@ -158,6 +163,7 @@ function ItemLine({
 }: {
   formId: string
   item: DraftItem
+  showRate: boolean
   name: string
   personName: string | null
   nameError?: string
@@ -217,18 +223,20 @@ function ItemLine({
 
       <div className="flex items-start gap-3">
         <QtyStepper id={`${formId}-qty-${item.key}`} value={item.qty} onChange={(qty) => onChange({ qty })} />
-        <MoneyInput
-          id={`${formId}-rate-${item.key}`}
-          label="Rate (optional)"
-          enterKeyHint="done"
-          className="min-w-0 flex-1"
-          valuePaise={item.ratePaise}
-          onChange={(ratePaise) => onChange({ ratePaise })}
-          error={rateError}
-        />
+        {showRate && (
+          <MoneyInput
+            id={`${formId}-rate-${item.key}`}
+            label="Rate (optional)"
+            enterKeyHint="done"
+            className="min-w-0 flex-1"
+            valuePaise={item.ratePaise}
+            onChange={(ratePaise) => onChange({ ratePaise })}
+            error={rateError}
+          />
+        )}
       </div>
 
-      {item.qty > 1 && item.ratePaise !== null && (
+      {showRate && item.qty > 1 && item.ratePaise !== null && (
         <p className="px-1 text-sm text-muted-foreground tabular-nums">
           {`${item.qty} × ${formatRupees(item.ratePaise)} = ${formatRupees(item.qty * item.ratePaise)}`}
         </p>

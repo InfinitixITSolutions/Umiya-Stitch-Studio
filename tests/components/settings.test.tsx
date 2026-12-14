@@ -4,6 +4,7 @@ import { BackupLine } from '@/app/(app)/settings/backup-line'
 import { GarmentList } from '@/app/(app)/settings/garment-list'
 import { FieldList } from '@/app/(app)/settings/garments/[garmentId]/field-list'
 import { SlipStart } from '@/app/(app)/settings/slip-start'
+import { PricingSwitch } from '@/app/(app)/settings/pricing-switch'
 import { SlipToggles } from '@/app/(app)/settings/slip-toggles'
 import type { SettingsField, SettingsGarment } from '@/server/settings'
 
@@ -25,6 +26,7 @@ const actions = vi.hoisted(() => ({
   restoreFieldAction: vi.fn(),
   reorderFieldsAction: vi.fn(),
   setToggleAction: vi.fn(),
+  setPricingModeAction: vi.fn(),
 }))
 vi.mock('@/app/(app)/settings/actions', () => actions)
 
@@ -325,6 +327,32 @@ describe('Slip print & share', () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Not saved. Check internet and try again.'))
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Share slip' })).not.toBeChecked())
+  })
+})
+
+describe('Pricing', () => {
+  it('turns on one total per order at once and saves it', async () => {
+    actions.setPricingModeAction.mockImplementation(stillSaving)
+    const user = userEvent.setup()
+    render(<PricingSwitch pricing="item" />)
+    expect(screen.getByRole('switch', { name: 'One total per order' })).not.toBeChecked()
+
+    await user.click(screen.getByRole('switch', { name: 'One total per order' }))
+
+    expect(screen.getByRole('switch', { name: 'One total per order' })).toBeChecked()
+    expect(actions.setPricingModeAction).toHaveBeenCalledWith('total')
+  })
+
+  it('goes back to pricing each item when that was not saved', async () => {
+    actions.setPricingModeAction.mockResolvedValue({ ok: false, error: 'Not saved. Check internet and try again.' })
+    const user = userEvent.setup()
+    render(<PricingSwitch pricing="total" />)
+    expect(screen.getByRole('switch', { name: 'One total per order' })).toBeChecked()
+
+    await user.click(screen.getByRole('switch', { name: 'One total per order' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Not saved. Check internet and try again.'))
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'One total per order' })).toBeChecked())
   })
 })
 

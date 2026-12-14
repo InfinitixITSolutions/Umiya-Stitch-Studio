@@ -10,12 +10,12 @@ test('add a family member and save shirt measurements', async ({ page }) => {
   await garmentRow(page, 'Shirt').click()
   await expect(page.getByRole('heading', { name: 'Shirt' })).toBeVisible()
   await page.getByRole('textbox', { name: 'Chest' }).fill('33')
-  await page.getByRole('button', { name: '½' }).click()
+  await page.getByRole('button', { name: '.5' }).click()
   await page.getByRole('textbox', { name: 'Shoulder' }).fill('18')
   await page.getByRole('button', { name: 'Save measurements' }).click()
 
   await expect(page.getByRole('heading', { name: son })).toBeVisible()
-  await expect(garmentRow(page, 'Shirt')).toContainText('Chest 33½')
+  await expect(garmentRow(page, 'Shirt')).toContainText('Chest 33.5')
   await expect(garmentRow(page, 'Shirt')).toContainText('Shoulder 18')
 
   // The father has his own measurements.

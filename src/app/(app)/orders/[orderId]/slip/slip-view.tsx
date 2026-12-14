@@ -114,6 +114,8 @@ export function SlipView({ order, shop }: Props) {
 function SlipPaper({ ref, order, shop, withMeasurements }: Props & { ref: Ref<HTMLElement>; withMeasurements: boolean }) {
   const names = [...new Set(order.items.map((item) => item.personName))]
   const severalPeople = names.length > 1
+  // With one total for the whole order, the slip shows no rate or amount on the items.
+  const priced = order.fixedTotalPaise === null
 
   return (
     <section
@@ -150,15 +152,15 @@ function SlipPaper({ ref, order, shop, withMeasurements }: Props & { ref: Ref<HT
           <tr className="border-b border-black/30 text-sm">
             <th className="py-1 font-semibold">Item</th>
             <th className="w-10 py-1 text-right font-semibold">Qty</th>
-            <th className="w-[4.75rem] py-1 text-right font-semibold">Rate</th>
-            <th className="w-[5.5rem] py-1 text-right font-semibold">Amount</th>
+            {priced && <th className="w-[4.75rem] py-1 text-right font-semibold">Rate</th>}
+            {priced && <th className="w-[5.5rem] py-1 text-right font-semibold">Amount</th>}
           </tr>
         </thead>
         <tbody>
           {order.items.map((item) => {
             const measurements = withMeasurements ? measurementsOf(item) : ''
             return (
-              <ItemRows key={item.id} item={item} showPerson={severalPeople} measurements={measurements} />
+              <ItemRows key={item.id} item={item} priced={priced} showPerson={severalPeople} measurements={measurements} />
             )
           })}
         </tbody>
@@ -167,7 +169,7 @@ function SlipPaper({ ref, order, shop, withMeasurements }: Props & { ref: Ref<HT
       {/* Pushed right by the row, not by an auto margin: the shared picture keeps it that way. */}
       <div className="flex justify-end">
         <dl className="grid w-full max-w-64 gap-1 tabular-nums">
-          {order.adjustmentPaise !== 0 && (
+          {priced && order.adjustmentPaise !== 0 && (
             <>
               <Line label="Items" value={formatRupees(order.itemsPaise)} />
               <Line
@@ -215,7 +217,9 @@ function MeasurementSheet({ ref, order, shop }: Props & { ref: Ref<HTMLElement> 
         {/* eslint-disable-next-line @next/next/no-img-element -- a small saved picture (data URL), nothing to optimise */}
         {shop.logo && <img src={shop.logo} alt="" className="mb-1 max-h-12 w-auto max-w-32 object-contain" />}
         <p className="text-xl font-bold wrap-anywhere">{shop.name}</p>
-        <p className="text-sm font-semibold tracking-wide uppercase">Measurements</p>
+        {shop.address && <p className="text-sm wrap-anywhere whitespace-pre-line">{shop.address}</p>}
+        {shop.phone && <p className="text-sm tabular-nums">{shop.phone}</p>}
+        <p className="mt-1 text-sm font-semibold tracking-wide uppercase">Measurements</p>
       </header>
 
       <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 border-y border-black/30 py-3">
@@ -260,7 +264,17 @@ function MeasurementSheet({ ref, order, shop }: Props & { ref: Ref<HTMLElement> 
   )
 }
 
-function ItemRows({ item, showPerson, measurements }: { item: OrderItemDetail; showPerson: boolean; measurements: string }) {
+function ItemRows({
+  item,
+  priced,
+  showPerson,
+  measurements,
+}: {
+  item: OrderItemDetail
+  priced: boolean
+  showPerson: boolean
+  measurements: string
+}) {
   const details = [showPerson && item.personName, item.notes].filter(Boolean).join(' · ')
   return (
     <>
@@ -270,12 +284,12 @@ function ItemRows({ item, showPerson, measurements }: { item: OrderItemDetail; s
           {details && <p className="text-sm wrap-anywhere">{details}</p>}
         </td>
         <td className="py-1.5 text-right">{item.qty}</td>
-        <td className="py-1.5 text-right">{item.ratePaise === 0 ? '' : formatRupees(item.ratePaise)}</td>
-        <td className="py-1.5 text-right font-semibold">{item.ratePaise === 0 ? '' : formatRupees(item.qty * item.ratePaise)}</td>
+        {priced && <td className="py-1.5 text-right">{item.ratePaise === 0 ? '' : formatRupees(item.ratePaise)}</td>}
+        {priced && <td className="py-1.5 text-right font-semibold">{item.ratePaise === 0 ? '' : formatRupees(item.qty * item.ratePaise)}</td>}
       </tr>
       {measurements && (
         <tr className="border-b border-black/10">
-          <td colSpan={4} className="pb-1.5 text-sm wrap-anywhere">
+          <td colSpan={priced ? 4 : 2} className="pb-1.5 text-sm wrap-anywhere">
             {measurements}
           </td>
         </tr>

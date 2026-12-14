@@ -85,12 +85,15 @@ async function EditOrder({ params }: Pick<Props, 'params'>) {
         baselines={{ ...current, ...saved }}
         initialPersonId={people.find((person) => person.id === order.items[0]?.personId)?.id ?? people[0]?.id ?? order.items[0].personId}
         today={todayIso()}
+        // An order keeps the way it was priced, whatever the shop setting is now.
+        pricing={order.fixedTotalPaise === null ? 'item' : 'total'}
         order={{
           orderId: order.orderId,
           slipNo: order.slipNo,
           bookingDate: order.bookingDate,
           deliveryDate: order.deliveryDate,
           adjustmentPaise: order.adjustmentPaise,
+          fixedTotalPaise: order.fixedTotalPaise,
           notes: order.notes,
           paidPaise: order.paidPaise,
           items: order.items.map((item) => ({

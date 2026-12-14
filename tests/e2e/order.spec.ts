@@ -16,7 +16,7 @@ async function slipNumber(page: Page) {
 test('book an order for a returning customer', async ({ page }) => {
   const customer = randomCustomer('E2E Order')
   await createCustomer(page, customer)
-  await saveMeasurements(page, 'Shirt', { Chest: '33½' })
+  await saveMeasurements(page, 'Shirt', { Chest: '33.5' })
 
   await page.goto('/')
   await page.getByRole('searchbox', { name: 'Search customers' }).fill(customer.mobile.slice(-4))

@@ -6,14 +6,14 @@ import { Label } from '@/components/ui/label'
 import { applyChip, FRACTION_CHIPS, formatMeasure, parseMeasure, type Chip } from '@/lib/measure'
 import { cn } from '@/lib/utils'
 
-export const MEASURE_ERROR = 'Use a whole number with ¼, ½ or ¾'
+export const MEASURE_ERROR = 'Use a number like 39, 39.25, 39.5 or 39.75'
 
 const CHIPS: readonly Chip[] = [...FRACTION_CHIPS, '+']
-const CHIP_FRACTION: Record<Chip, number> = { '¼': 0.25, '½': 0.5, '¾': 0.75, '+': 0 }
+const CHIP_FRACTION: Record<Chip, number> = { '.25': 0.25, '.5': 0.5, '.75': 0.75, '+': 0 }
 
 type Props = Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'type' | 'inputMode'> & {
   label: string
-  /** What is typed, in shop notation: "39½+". Empty means not measured. */
+  /** What is typed, in shop notation: "39.5+". Empty means not measured. */
   value: string
   onChange: (next: string) => void
   /** A message from the server for this field; shown instead of the local check. */
@@ -22,8 +22,8 @@ type Props = Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'type' | 'inpu
 
 /**
  * A measurement field. The phone shows its number keypad, and while the field is
- * focused a row of ¼ ½ ¾ + chips sits under it (the keypad has no ½ or + key).
- * Leaving the field checks the value and rewrites it in shop notation (40.5 → 40½).
+ * focused a row of .25 .5 .75 + chips sits under it (the keypad has no + key).
+ * Leaving the field checks the value and rewrites it in shop notation (40.50 → 40.5).
  */
 export function MeasureInput({ label, value, onChange, error, id, className, onBlur, ...inputProps }: Props) {
   const autoId = useId()

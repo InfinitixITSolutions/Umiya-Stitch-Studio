@@ -1,5 +1,6 @@
 import 'server-only'
 import type { FieldType } from '@/lib/measurement-values'
+import type { PricingMode } from '@/lib/order-schema'
 import { isUuid } from '@/server/customers'
 import type { DB } from '@/server/db'
 
@@ -31,7 +32,14 @@ export async function getSlipSettings(db: DB): Promise<SlipSettings> {
   }
 }
 
+/** How new orders are priced: each item has a rate, or the whole order has one amount. */
+export async function getPricingMode(db: DB): Promise<PricingMode> {
+  const [row] = await db.query<{ pricing_mode: string }>('select pricing_mode from public.shop_settings where id = 1')
+  return row?.pricing_mode === 'total' ? 'total' : 'item'
+}
+
 export type ShopSettings = SlipSettings & {
+  pricing: PricingMode
   /** The slip number the next order gets. */
   nextSlipNo: number
   /** The latest backup run, and the latest one that worked (they differ after a failure). */
@@ -41,15 +49,16 @@ export type ShopSettings = SlipSettings & {
 
 /** Everything the Settings page shows besides the garments. */
 export async function getShopSettings(db: DB): Promise<ShopSettings> {
-  const [shop, slip, last, lastGood] = await Promise.all([
+  const [shop, pricing, slip, last, lastGood] = await Promise.all([
     getSlipSettings(db),
+    getPricingMode(db),
     db.rpc<number>('next_slip_no'),
     db.query<BackupRun>('select ran_at, ok from public.backup_runs order by ran_at desc limit 1'),
     db.query<BackupRun>('select ran_at, ok from public.backup_runs where ok order by ran_at desc limit 1'),
   ])
   if (slip.error) throw new Error(`Could not read the next slip number: ${slip.error.message}`)
 
-  return { ...shop, nextSlipNo: slip.data, lastBackup: last[0] ?? null, lastGoodBackup: lastGood[0] ?? null }
+  return { ...shop, pricing, nextSlipNo: slip.data, lastBackup: last[0] ?? null, lastGoodBackup: lastGood[0] ?? null }
 }
 
 export type SettingsGarment = { id: string; name: string; archived: boolean; fieldCount: number }

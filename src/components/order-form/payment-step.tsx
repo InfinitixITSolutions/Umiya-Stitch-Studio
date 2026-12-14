@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { addDaysIso, formatDay, relativeDay } from '@/lib/dates'
 import { balanceLabel, formatRupees, isUnpriced } from '@/lib/money'
 import { signedAdjustment, type FormErrors, type OrderDraft } from '@/lib/order-draft'
-import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS, type OrderTotals } from '@/lib/order-schema'
+import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS, type OrderTotals, type PricingMode } from '@/lib/order-schema'
 import { cn } from '@/lib/utils'
 
 /** Quick picks for the delivery date, counted from the booking date. */
@@ -22,6 +22,8 @@ type Props = {
   formId: string
   headingRef: Ref<HTMLHeadingElement>
   mode: 'new' | 'edit'
+  /** Each item has its rate (discount or extra on top), or the whole order has one amount typed here. */
+  pricing: PricingMode
   draft: OrderDraft
   today: string
   lines: SummaryLine[]
@@ -32,17 +34,19 @@ type Props = {
   onChange: (patch: Partial<OrderDraft>) => void
 }
 
-/** Step 3: booking and delivery dates, a discount or extra charge, the advance, notes and the summary. */
-export function PaymentStep({ formId, headingRef, mode, draft, today, lines, totals, paidPaise, errors, onChange }: Props) {
+/** Step 3: booking and delivery dates, the order total (or a discount or extra charge), the advance, notes and the summary. */
+export function PaymentStep({ formId, headingRef, mode, pricing, draft, today, lines, totals, paidPaise, errors, onChange }: Props) {
   const booking = draft.bookingDate || today
   const ids = {
     booking: `${formId}-booking`,
     delivery: `${formId}-delivery`,
+    total: `${formId}-total`,
     adjustment: `${formId}-adjustment`,
     advance: `${formId}-advance`,
     notes: `${formId}-notes`,
   }
-  const adjustment = signedAdjustment(draft)
+  const oneTotal = pricing === 'total'
+  const adjustment = oneTotal ? 0 : signedAdjustment(draft)
   const unpriced = isUnpriced(totals.totalPaise)
   const balance = balanceLabel(totals.totalPaise, paidPaise)
 
@@ -98,40 +102,50 @@ export function PaymentStep({ formId, headingRef, mode, draft, today, lines, tot
         </p>
       </div>
 
-      <div className="grid gap-2">
-        <p id={`${formId}-adjustment-kind`} className="text-base font-medium">
-          Discount or extra <span className="font-normal text-muted-foreground">(optional)</span>
-        </p>
-        {/* A plain switch for which way the amount goes: nothing is taken off until an amount is typed. */}
-        <div role="group" aria-labelledby={`${formId}-adjustment-kind`} className="flex w-fit gap-1 rounded-xl bg-muted p-1">
-          {(['discount', 'extra'] as const).map((kind) => {
-            const on = draft.adjustment === kind
-            const Icon = kind === 'discount' ? MinusIcon : PlusIcon
-            return (
-              <button
-                key={kind}
-                type="button"
-                aria-pressed={on}
-                onClick={() => onChange({ adjustment: kind })}
-                className={cn(
-                  'flex h-11 items-center gap-1.5 rounded-lg px-4 text-base font-medium transition-colors',
-                  on ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground',
-                )}
-              >
-                <Icon aria-hidden className="size-4" />
-                {kind === 'discount' ? 'Discount' : 'Extra'}
-              </button>
-            )
-          })}
-        </div>
+      {oneTotal ? (
         <MoneyInput
-          id={ids.adjustment}
-          label={draft.adjustment === 'discount' ? 'Discount amount' : 'Extra amount'}
-          valuePaise={draft.adjustmentPaise}
-          onChange={(adjustmentPaise) => onChange({ adjustmentPaise })}
-          error={errors.adjustmentPaise}
+          id={ids.total}
+          label="Order total"
+          valuePaise={draft.totalPaise}
+          onChange={(totalPaise) => onChange({ totalPaise })}
+          error={errors.fixedTotalPaise}
         />
-      </div>
+      ) : (
+        <div className="grid gap-2">
+          <p id={`${formId}-adjustment-kind`} className="text-base font-medium">
+            Discount or extra <span className="font-normal text-muted-foreground">(optional)</span>
+          </p>
+          {/* A plain switch for which way the amount goes: nothing is taken off until an amount is typed. */}
+          <div role="group" aria-labelledby={`${formId}-adjustment-kind`} className="flex w-fit gap-1 rounded-xl bg-muted p-1">
+            {(['discount', 'extra'] as const).map((kind) => {
+              const on = draft.adjustment === kind
+              const Icon = kind === 'discount' ? MinusIcon : PlusIcon
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => onChange({ adjustment: kind })}
+                  className={cn(
+                    'flex h-11 items-center gap-1.5 rounded-lg px-4 text-base font-medium transition-colors',
+                    on ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground',
+                  )}
+                >
+                  <Icon aria-hidden className="size-4" />
+                  {kind === 'discount' ? 'Discount' : 'Extra'}
+                </button>
+              )
+            })}
+          </div>
+          <MoneyInput
+            id={ids.adjustment}
+            label={draft.adjustment === 'discount' ? 'Discount amount' : 'Extra amount'}
+            valuePaise={draft.adjustmentPaise}
+            onChange={(adjustmentPaise) => onChange({ adjustmentPaise })}
+            error={errors.adjustmentPaise}
+          />
+        </div>
+      )}
 
       {mode === 'new' && (
         <div className="grid gap-2">
@@ -171,7 +185,7 @@ export function PaymentStep({ formId, headingRef, mode, draft, today, lines, tot
 
       <section aria-label="Summary" className="overflow-hidden rounded-xl border bg-card">
         <dl className="divide-y">
-          {lines.map((line) => (
+          {!oneTotal && lines.map((line) => (
             <SummaryRow key={line.key} label={line.label} value={formatRupees(line.amountPaise)} />
           ))}
           {adjustment !== 0 && (
