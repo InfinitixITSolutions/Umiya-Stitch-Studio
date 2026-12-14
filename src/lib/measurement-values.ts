@@ -1,7 +1,7 @@
 /**
  * Measurement values as stored in measurement_sets."values" (keyed by field id),
  * as typed in the form, and as shown on screen.
- *   number → { v: 39.5, loose: false }   shown "39½" (loose adds "+")
+ *   number → { v: 39.5, loose: false }   shown "39.5" (loose adds "+")
  *   text   → { t: "slim fit" }
  *   choice → { c: "Chinese" }
  */
@@ -30,7 +30,7 @@ function asText(stored: unknown, key: 't' | 'c'): string | null {
   return stored[key].trim() || null
 }
 
-/** "39½+", "slim fit", "Chinese", or null when there is no usable value. */
+/** "39.5+", "slim fit", "Chinese", or null when there is no usable value. */
 export function displayValue(type: FieldType, stored: unknown): string | null {
   if (type === 'number') {
     const measure = asMeasure(stored)
@@ -55,7 +55,7 @@ export function fromFormText(type: FieldType, text: string): { ok: true; value: 
   return { ok: true, value: type === 'text' ? { t: trimmed } : { c: trimmed } }
 }
 
-/** "Chest 33½ · Seat 33½ · Collar type Chinese": filled fields in field order. */
+/** "Chest 33.5 · Seat 33.5 · Collar type Chinese": filled fields in field order. */
 export function summarizeValues(fields: FieldDef[], values: StoredValues): string {
   return fields
     .flatMap((field) => {
@@ -87,7 +87,7 @@ export function snapshotValues(snapshot: Snapshot): StoredValues {
   return Object.fromEntries(snapshot.fields.map((field) => [field.id, field.value]))
 }
 
-/** "Chest 33½ · Collar type Chinese", with the labels saved on the order. */
+/** "Chest 33.5 · Collar type Chinese", with the labels saved on the order. */
 export function summarizeSnapshot(snapshot: Snapshot): string {
   return snapshot.fields
     .flatMap((field) => {

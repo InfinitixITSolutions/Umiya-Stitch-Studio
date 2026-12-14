@@ -195,7 +195,7 @@ it('locks delivered orders and auto-delivers when all pieces are delivered', asy
     await q(`select mark_item_delivered($1, true)`, [items[1].id])
     expect((await q(`select status from orders where id = $1`, [o.orderId]))[0].status).toBe('delivered')
     await expect(
-      q(`select update_order($1, '2026-12-03', '2026-12-10', 0, '', $2::jsonb)`, [o.orderId, JSON.stringify(twoItems(o))]),
+      q(`select update_order($1, '2026-12-03', '2026-12-10', 0, '', $2::jsonb, null)`, [o.orderId, JSON.stringify(twoItems(o))]),
     ).rejects.toThrow(/order_locked/)
   })
 })
@@ -225,7 +225,7 @@ it('edits an order: updates, adds and removes items, keeping snapshots that did 
       { id: shirtItem.id, person_id: o.personId, garment_type_id: o.shirt, qty: 3, rate_paise: 70000, values: { [o.chest]: { v: 33.5, loose: false } } },
       { person_id: o.personId, garment_type_id: o.pant, qty: 1, rate_paise: 120000, values: null },
     ]
-    await q(`select update_order($1, '2026-12-03', '2026-12-12', 5000, 'urgent', $2::jsonb)`, [o.orderId, JSON.stringify(items)])
+    await q(`select update_order($1, '2026-12-03', '2026-12-12', 5000, 'urgent', $2::jsonb, null)`, [o.orderId, JSON.stringify(items)])
     const rows = await q(`select id, item_name, qty, rate_paise, measurements from order_items where order_id = $1 order by sort_order`, [o.orderId])
     expect(rows).toHaveLength(2)
     expect(rows[0]).toMatchObject({ id: shirtItem.id, qty: 3, rate_paise: 70000 })
@@ -237,7 +237,7 @@ it('edits an order: updates, adds and removes items, keeping snapshots that did 
 
     // Changing the values re-snapshots that item (with today's labels) and saves a new set.
     items[0].values = { [o.chest]: { v: 34, loose: true } }
-    await q(`select update_order($1, '2026-12-03', '2026-12-12', 5000, 'urgent', $2::jsonb)`, [o.orderId, JSON.stringify(items.slice(0, 1))])
+    await q(`select update_order($1, '2026-12-03', '2026-12-12', 5000, 'urgent', $2::jsonb, null)`, [o.orderId, JSON.stringify(items.slice(0, 1))])
     const after = await q(`select measurements from order_items where order_id = $1`, [o.orderId])
     expect(after).toHaveLength(1)
     expect(after[0].measurements.fields[0]).toMatchObject({ label: 'Chest (round)', value: { v: 34, loose: true } })
@@ -271,5 +271,77 @@ it('slip start only moves forward', async () => {
     expect((await q(`select next_slip_no() as n`))[0].n).toBe(max + 10)
     const next = await newOrder(q)
     expect(next.slipNo).toBe(max + 10)
+  })
+})
+
+// ── One total for the whole order (pricing_mode 'total') ───────────────────────
+
+const createWithFixedTotal = (q: Q, o: Awaited<ReturnType<typeof newOrder>>, fixedTotalPaise: number | null, advancePaise = 0) =>
+  q(`select * from create_order($1, $2, $3, $4, 0, '', $5::jsonb, $6, 'cash', $7)`, [
+    randomUUID(),
+    o.accountId,
+    '2026-12-03',
+    '2026-12-10',
+    JSON.stringify([{ person_id: o.personId, garment_type_id: o.shirt, qty: 3, rate_paise: 0, values: null }]),
+    advancePaise,
+    fixedTotalPaise,
+  ])
+
+it('an order with a fixed total owes that total, whatever its item rates', async () => {
+  await withUser({ member: true }, async (q) => {
+    const base = await newOrder(q)
+    const [row] = await createWithFixedTotal(q, base, 250000, 100000)
+    expect(await totals(q, row.order_id)).toMatchObject({ items_paise: 0, total_paise: 250000, paid_paise: 100000, balance_paise: 150000 })
+    const [order] = await q(`select fixed_total_paise from orders where id = $1`, [row.order_id])
+    expect(order.fixed_total_paise).toBe(250000)
+  })
+})
+
+it('an order without a fixed total still adds up its items and adjustment', async () => {
+  await withUser({ member: true }, async (q) => {
+    const o = await newOrder(q, { items: twoItems, adjustmentPaise: -10000 })
+    expect(await totals(q, o.orderId)).toMatchObject({ items_paise: 280000, total_paise: 270000 })
+    const [order] = await q(`select fixed_total_paise from orders where id = $1`, [o.orderId])
+    expect(order.fixed_total_paise).toBeNull()
+  })
+})
+
+it('refuses a negative fixed total', async () => {
+  await withUser({ member: true }, async (q) => {
+    const base = await newOrder(q)
+    await expect(createWithFixedTotal(q, base, -1)).rejects.toThrow(/bad_total/)
+  })
+})
+
+it('sets, changes and clears the fixed total when an order is edited', async () => {
+  await withUser({ member: true }, async (q) => {
+    const o = await newOrder(q)
+    const [item] = await q(`select id from order_items where order_id = $1`, [o.orderId])
+    const items = JSON.stringify([{ id: item.id, person_id: o.personId, garment_type_id: o.shirt, qty: 1, rate_paise: 80000, values: { [o.chest]: { v: 33.5, loose: false } } }])
+    const edit = (fixed: number | null) =>
+      q(`select update_order($1, '2026-12-03', '2026-12-10', 0, '', $2::jsonb, $3)`, [o.orderId, items, fixed])
+
+    await edit(300000)
+    expect(await totals(q, o.orderId)).toMatchObject({ total_paise: 300000 })
+    await edit(310000)
+    expect(await totals(q, o.orderId)).toMatchObject({ total_paise: 310000 })
+    await edit(null)
+    expect(await totals(q, o.orderId)).toMatchObject({ total_paise: 80000 })
+    await expect(edit(-5)).rejects.toThrow(/bad_total/)
+  })
+})
+
+it('an edit that leaves out the fixed total is refused, not read as "clear it"', async () => {
+  await withUser({ member: true }, async (q) => {
+    const base = await newOrder(q)
+    const [row] = await createWithFixedTotal(q, base, 250000)
+    const [item] = await q(`select id from order_items where order_id = $1`, [row.order_id])
+    const items = JSON.stringify([{ id: item.id, person_id: base.personId, garment_type_id: base.shirt, qty: 3, rate_paise: 0, values: null }])
+
+    // Six arguments, as a caller that predates one-total orders would send.
+    await expect(q(`select update_order($1, '2026-12-03', '2026-12-10', 0, '', $2::jsonb)`, [row.order_id, items])).rejects.toThrow(
+      /does not exist/,
+    )
+    expect(await totals(q, row.order_id)).toMatchObject({ total_paise: 250000 })
   })
 })

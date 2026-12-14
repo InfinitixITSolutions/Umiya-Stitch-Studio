@@ -25,6 +25,7 @@ import {
   itemDisplayName,
   itemsStepErrors,
   loadDraft,
+  matchPricing,
   measureGroups,
   newClientRef,
   paymentStepErrors,
@@ -36,7 +37,7 @@ import {
   type OrderDraft,
   type OrderStep,
 } from '@/lib/order-draft'
-import { MAX_QTY, orderEditSchema, orderInputSchema, saveErrorMessage } from '@/lib/order-schema'
+import { MAX_QTY, orderEditSchema, orderInputSchema, saveErrorMessage, type PricingMode } from '@/lib/order-schema'
 import { cn } from '@/lib/utils'
 import { ItemsStep, type OrderPerson } from './items-step'
 import { measureCardPrefix, MeasureStep, type MeasureCard } from './measure-step'
@@ -51,6 +52,8 @@ export type EditableOrder = {
   bookingDate: string
   deliveryDate: string
   adjustmentPaise: number
+  /** The one amount the whole order costs, or null when each item has its rate. */
+  fixedTotalPaise: number | null
   notes: string
   /** Payments already received (they are added on the order page, not here). */
   paidPaise: number
@@ -79,6 +82,11 @@ export type OrderFormProps = {
   initialPersonId: string
   /** The shop's date, from the server, so a phone with a wrong clock books the right day. */
   today: string
+  /**
+   * Whether items carry their rates or the whole order has one amount. A new order follows the shop's
+   * setting; an edit follows the order itself. Defaults to each item.
+   */
+  pricing?: PricingMode
   order?: EditableOrder
 }
 
@@ -105,23 +113,33 @@ function keepDraft(accountId: string, draft: OrderDraft) {
   else saveDraft(accountId, draft)
 }
 
-function startingDraft({ mode, accountId, order }: OrderFormProps): { draft: OrderDraft; restored: boolean } {
+function startingDraft(
+  { mode, accountId, order }: OrderFormProps,
+  pricing: PricingMode,
+): { draft: OrderDraft; restored: boolean; notice: string | null } {
   if (mode === 'edit' && order) {
     return {
       restored: false,
+      notice: null,
       draft: {
-        ...emptyDraft(accountId),
+        ...emptyDraft(accountId, pricing),
         items: order.items.map((item) => ({ key: item.id, ...item })),
         bookingDate: order.bookingDate,
         deliveryDate: order.deliveryDate,
         adjustment: order.adjustmentPaise > 0 ? 'extra' : 'discount',
         adjustmentPaise: order.adjustmentPaise === 0 ? null : Math.abs(order.adjustmentPaise),
+        totalPaise: order.fixedTotalPaise,
         notes: order.notes,
       },
     }
   }
   const saved = loadDraft(accountId)
-  return saved && !isBlankDraft(saved) ? { draft: saved, restored: true } : { draft: emptyDraft(accountId), restored: false }
+  if (saved && !isBlankDraft(saved)) {
+    // The shop's setting may have changed since this was typed.
+    const { draft, notice } = matchPricing(saved, pricing)
+    return { draft, restored: true, notice }
+  }
+  return { draft: emptyDraft(accountId, pricing), restored: false, notice: null }
 }
 
 const without = (errors: FormErrors, keys: string[]) =>
@@ -140,12 +158,14 @@ function stepOfError(key: string): OrderStep {
 
 function OrderFormBody(props: OrderFormProps) {
   const { mode, accountId, people, personNames, garments, baselines, initialPersonId, today, order } = props
+  const pricing = props.pricing ?? 'item'
   const router = useRouter()
   const goBack = useGoBack(order ? `/orders/${order.orderId}` : `/customers/${accountId}`)
   const formId = useId()
-  const [initial] = useState(() => startingDraft(props))
+  const [initial] = useState(() => startingDraft(props, pricing))
   const [draft, setDraft] = useState(initial.draft)
   const [restored, setRestored] = useState(initial.restored)
+  const [pricingNotice, setPricingNotice] = useState(initial.notice)
   const [activePersonId, setActivePersonId] = useState(initialPersonId)
   const [errors, setErrors] = useState<FormErrors>({})
   const [measureTried, setMeasureTried] = useState(false)
@@ -212,12 +232,13 @@ function OrderFormBody(props: OrderFormProps) {
   })
 
   function startFresh() {
-    const fresh = emptyDraft(accountId)
+    const fresh = emptyDraft(accountId, pricing)
     latest.current = fresh
     saved.current = false
     saving.current = false
     setDraft(fresh)
     setRestored(false)
+    setPricingNotice(null)
     setErrors({})
     setMeasureTried(false)
     setOpenCards({})
@@ -231,7 +252,7 @@ function OrderFormBody(props: OrderFormProps) {
   const previous = steps[steps.indexOf(step) - 1]
   const showPeople = new Set([...people.map((person) => person.id), ...draft.items.map((item) => item.personId)]).size > 1
   const paidPaise = mode === 'edit' ? (order?.paidPaise ?? 0) : (draft.advancePaise ?? 0)
-  const totals = draftTotals(draft, paidPaise)
+  const totals = draftTotals(draft, paidPaise, pricing)
   const textsOf = (group: MeasureGroup) => cardTexts(draft, group.key, group.garment.fields, baselines[group.key])
 
   // ── Changes ──
@@ -285,7 +306,8 @@ function OrderFormBody(props: OrderFormProps) {
   }
 
   function changeDetails(patch: Partial<OrderDraft>) {
-    const touched = Object.keys(patch).map((key) => (key === 'adjustment' ? 'adjustmentPaise' : key))
+    const errorKeys: Record<string, string> = { adjustment: 'adjustmentPaise', totalPaise: 'fixedTotalPaise' }
+    const touched = Object.keys(patch).map((key) => errorKeys[key] ?? key)
     if ('bookingDate' in patch) touched.push('deliveryDate')
     setErrors((current) => without(current, touched))
     setDraft((current) => ({ ...current, ...patch }))
@@ -312,6 +334,7 @@ function OrderFormBody(props: OrderFormProps) {
       bookingDate: `${formId}-booking`,
       deliveryDate: `${formId}-delivery`,
       adjustmentPaise: `${formId}-adjustment`,
+      fixedTotalPaise: `${formId}-total`,
       advancePaise: `${formId}-advance`,
       notes: `${formId}-notes`,
     }
@@ -383,10 +406,10 @@ function OrderFormBody(props: OrderFormProps) {
 
   function save() {
     if (saving.current) return
-    const found = paymentStepErrors(draft, today)
+    const found = paymentStepErrors(draft, today, pricing)
     if (Object.keys(found).length > 0) return showErrors(found)
 
-    const input = buildOrderInput(draft, { garments, baselines, today, keepHiddenValues: mode === 'edit' })
+    const input = buildOrderInput(draft, { garments, baselines, today, pricing, keepHiddenValues: mode === 'edit' })
 
     if (mode === 'edit' && order) {
       // The schema keeps only what an edit may change (no client ref, no advance).
@@ -446,7 +469,10 @@ function OrderFormBody(props: OrderFormProps) {
 
       {restored && (
         <div role="status" className="mx-4 mt-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 py-1 pr-1 pl-4 text-amber-950">
-          <p className="min-w-0 flex-1 text-sm font-medium">Continuing your unsaved order</p>
+          <div className="min-w-0 flex-1 py-1.5">
+            <p className="text-sm font-medium">Continuing your unsaved order</p>
+            {pricingNotice && <p className="mt-0.5 text-sm">{pricingNotice}</p>}
+          </div>
           <Button type="button" variant="ghost" size="sm" onClick={() => setAskStartOver(true)} className="text-amber-950 hover:bg-amber-100">
             Start over
           </Button>
@@ -459,6 +485,7 @@ function OrderFormBody(props: OrderFormProps) {
             formId={formId}
             headingRef={headingRef}
             items={draft.items}
+            pricing={pricing}
             people={people}
             personNames={personNames}
             garments={garments}
@@ -490,6 +517,7 @@ function OrderFormBody(props: OrderFormProps) {
             formId={formId}
             headingRef={headingRef}
             mode={mode}
+            pricing={pricing}
             draft={draft}
             today={today}
             lines={lines}

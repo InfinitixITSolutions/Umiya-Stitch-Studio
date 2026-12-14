@@ -44,7 +44,7 @@ it('blocks submit when a number field is invalid', async () => {
   await user.click(screen.getByRole('button', { name: 'Save measurements' }))
 
   expect(onSubmit).not.toHaveBeenCalled()
-  expect(screen.getByText('Use a whole number with ¼, ½ or ¾')).toBeInTheDocument()
+  expect(screen.getByText('Use a number like 39, 39.25, 39.5 or 39.75')).toBeInTheDocument()
   expect(screen.getByLabelText('Chest')).toHaveFocus()
 })
 
@@ -58,7 +58,7 @@ it('starts from the current measurements and can clear a choice', async () => {
       onSubmit={onSubmit}
     />,
   )
-  expect(screen.getByLabelText('Chest')).toHaveValue('39½+')
+  expect(screen.getByLabelText('Chest')).toHaveValue('39.5+')
   expect(screen.getByLabelText('Note')).toHaveValue('slim fit')
   const regular = screen.getByRole('button', { name: 'Regular' })
   expect(regular).toHaveAttribute('aria-pressed', 'true')

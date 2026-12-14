@@ -11,6 +11,10 @@ export const MAX_AMOUNT_PAISE = 999_999_999
 /** The most one order may come to (₹1 crore), well inside the database's totals. */
 export const MAX_ORDER_PAISE = 1_000_000_000
 export const MAX_QTY = 99
+
+/** How the shop prices an order: each item has a rate, or the whole order has one amount. */
+export const PRICING_MODES = ['item', 'total'] as const
+export type PricingMode = (typeof PRICING_MODES)[number]
 export const MAX_ITEMS = 50
 
 /** What the order form says next to a field. The order actions turn database errors into these too. */
@@ -34,14 +38,18 @@ export const ORDER_MESSAGES = {
 
 export type OrderTotals = { itemsPaise: number; totalPaise: number; balancePaise: number }
 
-/** The running total shown while typing. After saving, the database's order_totals is the truth. */
+/**
+ * The running total shown while typing. After saving, the database's order_totals is the truth.
+ * An order with a fixed total owes that, whatever its items and adjustment add up to.
+ */
 export function computeTotals(
   items: readonly { qty: number; ratePaise: number }[],
   adjustmentPaise: number,
   paidPaise: number,
+  fixedTotalPaise: number | null = null,
 ): OrderTotals {
   const itemsPaise = items.reduce((sum, item) => sum + item.qty * item.ratePaise, 0)
-  const totalPaise = itemsPaise + adjustmentPaise
+  const totalPaise = fixedTotalPaise ?? itemsPaise + adjustmentPaise
   return { itemsPaise, totalPaise, balancePaise: totalPaise - paidPaise }
 }
 
@@ -73,16 +81,31 @@ const orderFields = {
   deliveryDate: z.iso.date({ error: ORDER_MESSAGES.deliveryDate }),
   /** Negative for a discount, positive for an extra charge. */
   adjustmentPaise: z.number().int().min(-MAX_AMOUNT_PAISE).max(MAX_AMOUNT_PAISE),
+  /** What the whole order costs, in a shop that prices one total per order; null when each item has its rate. */
+  fixedTotalPaise: z
+    .number({ error: ORDER_MESSAGES.amount })
+    .int(ORDER_MESSAGES.amount)
+    .min(0, ORDER_MESSAGES.amount)
+    .max(MAX_ORDER_PAISE, ORDER_MESSAGES.tooLarge)
+    .nullable()
+    .default(null),
   notes: z.string().trim().max(500, ORDER_MESSAGES.notes),
   items: z.array(orderItemSchema).min(1, ORDER_MESSAGES.noItems).max(MAX_ITEMS, ORDER_MESSAGES.tooManyItems),
 }
 
-type CheckedOrder = { bookingDate: string; deliveryDate: string; adjustmentPaise: number; items: { qty: number; ratePaise: number }[] }
+type CheckedOrder = {
+  bookingDate: string
+  deliveryDate: string
+  adjustmentPaise: number
+  fixedTotalPaise: number | null
+  items: { qty: number; ratePaise: number }[]
+}
 
 function checkOrder<T extends CheckedOrder>(order: T, ctx: z.core.$RefinementCtx<T>) {
   if (ISO_DATE.test(order.bookingDate) && ISO_DATE.test(order.deliveryDate) && order.deliveryDate < order.bookingDate) {
     ctx.addIssue({ code: 'custom', message: ORDER_MESSAGES.deliveryBeforeBooking, path: ['deliveryDate'] })
   }
+  if (order.fixedTotalPaise !== null) return // the amount is checked on its own; items and discount are not used
   const { itemsPaise, totalPaise } = computeTotals(order.items, order.adjustmentPaise, 0)
   if (totalPaise < 0) {
     ctx.addIssue({ code: 'custom', message: ORDER_MESSAGES.discountTooBig, path: ['adjustmentPaise'] })

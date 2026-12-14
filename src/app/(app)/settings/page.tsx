@@ -10,6 +10,7 @@ import { GarmentList } from './garment-list'
 import { LogOut } from './log-out'
 import { ShopDetails } from './shop-details'
 import { ShopLogo } from './shop-logo'
+import { PricingSwitch } from './pricing-switch'
 import { SlipStart } from './slip-start'
 import { SlipToggles } from './slip-toggles'
 
@@ -46,6 +47,9 @@ async function Settings() {
       </Section>
       <Section label="Garments" hint="Measuring and booking show them in this order.">
         <GarmentList garments={garments} />
+      </Section>
+      <Section label="Pricing">
+        <PricingSwitch pricing={shop.pricing} />
       </Section>
       <Section label="Slip print & share">
         <SlipToggles printEnabled={shop.printEnabled} shareEnabled={shop.shareEnabled} />

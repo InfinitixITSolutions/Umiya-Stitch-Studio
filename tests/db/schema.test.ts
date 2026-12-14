@@ -25,3 +25,13 @@ it('enforces mobile format and uniqueness', async () => {
     await expect(q(`insert into accounts(mobile) values ('9825099999')`)).rejects.toThrow(/duplicate key/)
   })
 })
+
+it('prices each item unless the shop chooses one total per order', async () => {
+  await withUser({ member: true }, async (q) => {
+    const [s] = await q('select pricing_mode from shop_settings')
+    expect(s.pricing_mode).toBe('item')
+    await q(`update shop_settings set pricing_mode = 'total'`)
+    expect((await q('select pricing_mode from shop_settings'))[0].pricing_mode).toBe('total')
+    await expect(q(`update shop_settings set pricing_mode = 'weekly'`)).rejects.toThrow(/check/)
+  })
+})

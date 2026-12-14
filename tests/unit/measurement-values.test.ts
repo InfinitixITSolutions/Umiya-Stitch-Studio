@@ -18,7 +18,7 @@ const fields: FieldDef[] = [
 
 describe('measurement values', () => {
   it('turns stored values into form text', () => {
-    expect(toFormText('number', { v: 39.5, loose: true })).toBe('39½+')
+    expect(toFormText('number', { v: 39.5, loose: true })).toBe('39.5+')
     expect(toFormText('text', { t: 'slim fit' })).toBe('slim fit')
     expect(toFormText('choice', { c: 'Chinese' })).toBe('Chinese')
     expect(toFormText('number', undefined)).toBe('')
@@ -37,7 +37,7 @@ describe('measurement values', () => {
 
   it('shows a value the way the shop writes it', () => {
     expect(displayValue('number', { v: 14, loose: false })).toBe('14')
-    expect(displayValue('number', { v: 14.75, loose: true })).toBe('14¾+')
+    expect(displayValue('number', { v: 14.75, loose: true })).toBe('14.75+')
     expect(displayValue('choice', { c: 'Regular' })).toBe('Regular')
     expect(displayValue('text', null)).toBeNull()
   })
@@ -49,7 +49,7 @@ describe('measurement values', () => {
       collar: { c: 'Chinese' },
       gone: { v: 1, loose: false },
     }
-    expect(summarizeValues(fields, values)).toBe('Chest 33½ · Seat 33½ · Collar type Chinese')
+    expect(summarizeValues(fields, values)).toBe('Chest 33.5 · Seat 33.5 · Collar type Chinese')
     expect(summarizeValues(fields, {})).toBe('')
   })
 
@@ -63,7 +63,7 @@ describe('measurement values', () => {
       ],
     })
     expect(snapshot?.fields.map((field) => field.id)).toEqual(['chest', 'collar'])
-    expect(summarizeSnapshot(snapshot!)).toBe('Chest 33½+ · Collar Chinese')
+    expect(summarizeSnapshot(snapshot!)).toBe('Chest 33.5+ · Collar Chinese')
     expect(snapshotValues(snapshot!)).toEqual({ chest: { v: 33.5, loose: true }, collar: { c: 'Chinese' } })
     expect(parseSnapshot(null)).toBeNull()
     expect(parseSnapshot({ fields: [] })).toBeNull()

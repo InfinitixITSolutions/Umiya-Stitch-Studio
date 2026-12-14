@@ -11,6 +11,7 @@ import { formatMobile } from '@/lib/mobile'
 import { getCustomer, getMeasurementBaselines } from '@/server/customers'
 import { listGarments } from '@/server/garments'
 import { getDb } from '@/server/db'
+import { getPricingMode } from '@/server/settings'
 
 export const metadata: Metadata = { title: 'New order · Umiya Cutpiece' }
 
@@ -64,8 +65,9 @@ async function NewOrder({ searchParams }: Pick<Props, 'searchParams'>) {
   const people = customer.people.map((person) => ({ id: person.id, name: person.name }))
   const requested = typeof query.person === 'string' ? query.person : null
   const initialPersonId = people.find((person) => person.id === requested)?.id ?? people[0].id
-  const [garments, baselines] = await Promise.all([
+  const [garments, pricing, baselines] = await Promise.all([
     listGarments(db),
+    getPricingMode(db),
     getMeasurementBaselines(
       db,
       people.map((person) => person.id),
@@ -76,8 +78,8 @@ async function NewOrder({ searchParams }: Pick<Props, 'searchParams'>) {
     <>
       <PageHeader title="New order" subtitle={formatMobile(customer.mobile)} backHref={`${customerHref}?person=${initialPersonId}`} />
       <OrderForm
-        // Another family member or customer is a fresh form (this page stays mounted between visits).
-        key={`${accountId}:${initialPersonId}`}
+        // Another family member or customer, or a changed pricing setting, is a fresh form (this page stays mounted between visits).
+        key={`${accountId}:${initialPersonId}:${pricing}`}
         mode="new"
         accountId={accountId}
         people={people}
@@ -86,6 +88,7 @@ async function NewOrder({ searchParams }: Pick<Props, 'searchParams'>) {
         baselines={baselines}
         initialPersonId={initialPersonId}
         today={todayIso()}
+        pricing={pricing}
       />
     </>
   )

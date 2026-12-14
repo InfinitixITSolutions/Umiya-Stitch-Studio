@@ -6,8 +6,20 @@
  */
 import { z } from 'zod'
 import { storedValueSchema } from './measurement-schema'
+import { formatRupees } from './money'
 import { fromFormText, toFormText, type FieldDef, type GarmentDef, type StoredValue, type StoredValues } from './measurement-values'
-import { computeTotals, MAX_AMOUNT_PAISE, MAX_ITEMS, MAX_QTY, ORDER_MESSAGES, PAYMENT_METHODS, type OrderInput, type OrderTotals } from './order-schema'
+import {
+  computeTotals,
+  MAX_AMOUNT_PAISE,
+  MAX_ITEMS,
+  MAX_QTY,
+  ORDER_MESSAGES,
+  PAYMENT_METHODS,
+  PRICING_MODES,
+  type OrderInput,
+  type OrderTotals,
+  type PricingMode,
+} from './order-schema'
 
 const DRAFT_VERSION = 'v1'
 
@@ -28,6 +40,8 @@ const draftSchema = z.object({
   clientRef: z.guid(),
   accountId: z.guid(),
   step: z.literal([1, 2, 3]),
+  /** How the shop priced orders when this was typed. Drafts saved before one-total orders existed were item-priced. */
+  pricing: z.enum(PRICING_MODES).default('item'),
   items: z.array(draftItemSchema).max(MAX_ITEMS),
   /** Measurement text typed on this order, by card (`groupKey`) and field id. Untouched fields follow the baseline. */
   measureTexts: z.record(z.string(), z.record(z.string(), z.string())),
@@ -37,6 +51,8 @@ const draftSchema = z.object({
   deliveryDate: z.union([z.literal(''), z.iso.date()]),
   adjustment: z.enum(['discount', 'extra']),
   adjustmentPaise: z.number().int().min(0).max(MAX_AMOUNT_PAISE).nullable(),
+  /** The one amount for the whole order (a shop that prices one total per order). Drafts saved before this existed have none. */
+  totalPaise: z.number().int().min(0).max(MAX_AMOUNT_PAISE).nullable().default(null),
   advancePaise: z.number().int().min(0).max(MAX_AMOUNT_PAISE).nullable(),
   advanceMethod: z.enum(PAYMENT_METHODS),
   notes: z.string().max(500),
@@ -57,17 +73,19 @@ export function newClientRef(): string {
 }
 
 /** A new, empty order. Its clientRef stays with it until it is saved. */
-export function emptyDraft(accountId: string): OrderDraft {
+export function emptyDraft(accountId: string, pricing: PricingMode = 'item'): OrderDraft {
   return {
     clientRef: newClientRef(),
     accountId,
     step: 1,
+    pricing,
     items: [],
     measureTexts: {},
     bookingDate: '',
     deliveryDate: '',
     adjustment: 'discount',
     adjustmentPaise: null,
+    totalPaise: null,
     advancePaise: null,
     advanceMethod: 'cash',
     notes: '',
@@ -76,7 +94,7 @@ export function emptyDraft(accountId: string): OrderDraft {
 
 /** Nothing worth keeping has been entered. */
 export function isBlankDraft(draft: OrderDraft): boolean {
-  return draft.items.length === 0 && !draft.notes.trim() && !draft.deliveryDate && !draft.advancePaise && !draft.adjustmentPaise
+  return draft.items.length === 0 && !draft.notes.trim() && !draft.deliveryDate && !draft.advancePaise && !draft.adjustmentPaise && !draft.totalPaise
 }
 
 export const draftKey = (accountId: string) => `umiya:order-draft:${accountId}:${DRAFT_VERSION}`
@@ -106,6 +124,35 @@ export function clearDraft(accountId: string): void {
     localStorage.removeItem(draftKey(accountId))
   } catch {
     // Nothing to clear.
+  }
+}
+
+/**
+ * A restored draft, made to fit the shop's pricing setting as it is now. The setting can change between
+ * typing an order and coming back to it, and what was typed must not vanish: the rates of an item-priced
+ * draft become the order total (discount or extra included), and a typed total is dropped when items are
+ * priced one by one. `notice` says so to the person when something was typed and so has moved or gone.
+ */
+export function matchPricing(draft: OrderDraft, pricing: PricingMode): { draft: OrderDraft; notice: string | null } {
+  if (draft.pricing === pricing) return { draft, notice: null }
+
+  if (pricing === 'total') {
+    if (draft.totalPaise !== null) return { draft: { ...draft, pricing }, notice: null }
+    const typed = Math.max(0, draftTotals(draft, 0).totalPaise)
+    const converted: OrderDraft = { ...draft, pricing, totalPaise: typed > 0 ? typed : null, adjustmentPaise: null }
+    if (typed === 0) return { draft: converted, notice: null }
+    return {
+      draft: converted,
+      notice: `The shop now prices one total per order. The rates you typed came to ${formatRupees(typed)}, now the order total. Check it on the last step.`,
+    }
+  }
+
+  const dropped = draft.totalPaise ?? 0
+  const converted: OrderDraft = { ...draft, pricing, totalPaise: null }
+  if (dropped === 0) return { draft: converted, notice: null }
+  return {
+    draft: converted,
+    notice: `The shop now prices each item. The order total you typed (${formatRupees(dropped)}) was dropped: enter a rate on each item.`,
   }
 }
 
@@ -158,7 +205,7 @@ function sameValue(field: FieldDef, a: string, b: string): boolean {
   return a.trim() === b.trim()
 }
 
-/** Whether any value differs from where the card started ("33.5" and "33½" are the same). */
+/** Whether any value differs from where the card started ("33.50" and "33.5" are the same). */
 export function cardChanged(fields: readonly FieldDef[], texts: Record<string, string>, start: Record<string, string>): boolean {
   return fields.some((field) => !sameValue(field, texts[field.id] ?? '', start[field.id] ?? ''))
 }
@@ -192,12 +239,12 @@ export function itemsStepErrors(draft: OrderDraft): FormErrors {
   return errors
 }
 
-export function paymentStepErrors(draft: OrderDraft, today: string): FormErrors {
+export function paymentStepErrors(draft: OrderDraft, today: string, pricing: PricingMode = 'item'): FormErrors {
   const errors: FormErrors = {}
   const booking = draft.bookingDate || today
   if (!draft.deliveryDate) errors.deliveryDate = ORDER_MESSAGES.deliveryDate
   else if (draft.deliveryDate < booking) errors.deliveryDate = ORDER_MESSAGES.deliveryBeforeBooking
-  if (draft.adjustment === 'discount' && (draft.adjustmentPaise ?? 0) > draftTotals(draft, 0).itemsPaise) {
+  if (pricing === 'item' && draft.adjustment === 'discount' && (draft.adjustmentPaise ?? 0) > draftTotals(draft, 0).itemsPaise) {
     errors.adjustmentPaise = ORDER_MESSAGES.discountTooBig
   }
   return errors
@@ -210,8 +257,9 @@ export function signedAdjustment(draft: Pick<OrderDraft, 'adjustment' | 'adjustm
   return draft.adjustment === 'discount' ? -amount : amount
 }
 
-/** Totals while typing; a line without a rate counts as ₹0. */
-export function draftTotals(draft: OrderDraft, paidPaise: number): OrderTotals {
+/** Totals while typing; a line without a rate counts as ₹0. With one total per order, that amount is the total. */
+export function draftTotals(draft: OrderDraft, paidPaise: number, pricing: PricingMode = 'item'): OrderTotals {
+  if (pricing === 'total') return computeTotals([], 0, paidPaise, draft.totalPaise ?? 0)
   return computeTotals(
     draft.items.map((item) => ({ qty: item.qty, ratePaise: item.ratePaise ?? 0 })),
     signedAdjustment(draft),
@@ -226,6 +274,8 @@ export type BuildContext = {
   /** Where each card started, by groupKey. */
   baselines: Record<string, StoredValues>
   today: string
+  /** Whether items carry their rates or the whole order has one amount. Defaults to each item. */
+  pricing?: PricingMode
   /**
    * Editing: keep the values of fields no longer shown (archived since the order was saved),
    * so an untouched item keeps its frozen measurements exactly.
@@ -261,19 +311,22 @@ function itemValues(
 /** The order to send. Call it once the step checks pass (an empty rate is sent as ₹0: the price is set later). */
 export function buildOrderInput(draft: OrderDraft, context: BuildContext): OrderInput {
   const garments = new Map(context.garments.map((garment) => [garment.id, garment]))
+  const oneTotal = context.pricing === 'total'
   return {
     clientRef: draft.clientRef,
     accountId: draft.accountId,
     bookingDate: draft.bookingDate || context.today,
     deliveryDate: draft.deliveryDate,
-    adjustmentPaise: signedAdjustment(draft),
+    adjustmentPaise: oneTotal ? 0 : signedAdjustment(draft),
+    // A blank total is kept as ₹0 (not set yet), so the order stays a one-total order.
+    fixedTotalPaise: oneTotal ? (draft.totalPaise ?? 0) : null,
     notes: draft.notes.trim(),
     items: draft.items.map((item) => {
       const common = {
         ...(item.id ? { id: item.id } : {}),
         personId: item.personId,
         qty: item.qty,
-        ratePaise: item.ratePaise ?? 0,
+        ratePaise: oneTotal ? 0 : (item.ratePaise ?? 0),
         notes: item.notes,
       }
       if (item.garmentTypeId === null) {

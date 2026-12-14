@@ -7,7 +7,7 @@ export const FIELD_TYPE_LABEL: Record<FieldType, string> = { number: 'Number', t
 
 /** Shown under the type picker. */
 export const FIELD_TYPE_HINT: Record<FieldType, string> = {
-  number: 'Inches in shop notation, like 33½ or 17+',
+  number: 'Inches, like 33.5 or 17+',
   text: 'Anything typed, like "slim fit"',
   choice: 'One of a few options, like the collar type',
 }

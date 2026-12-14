@@ -11,6 +11,7 @@ import {
   type ActionFailure,
   type ActionResult,
 } from '@/lib/action-result'
+import { PRICING_MODES, type PricingMode } from '@/lib/order-schema'
 import {
   fieldInputSchema,
   garmentNameSchema,
@@ -216,6 +217,24 @@ export async function reorderFieldsAction(garmentId: string, ids: string[]): Pro
 
   const { error } = await db.rpc('reorder_fields', { p_garment_type_id: garmentId, p_ids: parsed.data })
   if (error) return notSaved('reorder_fields', error)
+  refresh()
+  return ok(null)
+}
+
+const pricingModeSchema = z.enum(PRICING_MODES)
+
+/** How new orders are priced: each item has a rate, or the whole order has one amount. Saved orders keep theirs. */
+export async function setPricingModeAction(mode: PricingMode): Promise<ActionResult<null>> {
+  const parsed = pricingModeSchema.safeParse(mode)
+  if (!parsed.success) return fail(NOT_SAVED_MESSAGE)
+  const db = await signedIn()
+  if (!db) return fail(LOGGED_OUT_MESSAGE)
+
+  const { data, error } = await db.attempt(
+    'update public.shop_settings set pricing_mode = $1, updated_at = now() where id = 1 returning id',
+    [parsed.data],
+  )
+  if (error || data.length === 0) return notSaved('set pricing_mode', error)
   refresh()
   return ok(null)
 }

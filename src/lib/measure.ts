@@ -1,13 +1,13 @@
 /**
- * The shop's measurement notation: a whole number with an optional ¼ ½ ¾
- * (also typed as "1/2", ".5" or the Gujarati "॥") and an optional "+" that
- * marks the piece as loose. Example: 19½+ = 19.5, loose.
+ * The shop's measurement notation: a number in quarter steps (39, 39.25, 39.5, 39.75)
+ * and an optional "+" that marks the piece as loose. Example: 19.5+ = 19.5, loose.
+ * The older "19½", "19 1/2" and the Gujarati "19॥" are still read.
  */
 import { toAsciiDigits } from './digits'
 
 export type MeasureValue = { v: number; loose: boolean }
 
-export const FRACTION_CHIPS = ['¼', '½', '¾'] as const
+export const FRACTION_CHIPS = ['.25', '.5', '.75'] as const
 export type FractionChip = (typeof FRACTION_CHIPS)[number]
 export type Chip = FractionChip | '+'
 
@@ -15,7 +15,7 @@ export type Chip = FractionChip | '+'
 export const MAX_MEASURE = 200
 
 const GLYPH_VALUE: Record<string, number> = { '¼': 0.25, '½': 0.5, '¾': 0.75, '॥': 0.5 }
-const VALUE_GLYPH: Record<number, FractionChip> = { 0.25: '¼', 0.5: '½', 0.75: '¾' }
+const CHIP_VALUE: Record<FractionChip, number> = { '.25': 0.25, '.5': 0.5, '.75': 0.75 }
 
 function splitLoose(input: string): { body: string; loose: boolean } {
   const s = toAsciiDigits(input).trim()
@@ -54,16 +54,9 @@ export function parseMeasure(input: string): MeasureValue | null {
   return { v, loose }
 }
 
-/** 39.5 → "39½", 19.5 loose → "19½+". */
+/** 39.5 → "39.5", 19.5 loose → "19.5+". */
 export function formatMeasure(m: MeasureValue): string {
-  const whole = Math.floor(m.v)
-  const frac = m.v - whole
-  const glyph = VALUE_GLYPH[frac]
-  let text: string
-  if (glyph) text = `${whole > 0 ? whole : ''}${glyph}`
-  else if (frac === 0) text = String(whole)
-  else text = String(m.v)
-  return m.loose ? `${text}+` : text
+  return m.loose ? `${m.v}+` : String(m.v)
 }
 
 /**
@@ -78,8 +71,7 @@ export function applyChip(current: string, chip: Chip): string {
 
   if (chip === '+') return loose ? body : `${body}+`
 
-  const lastChar = body.at(-1) ?? ''
-  const currentGlyph = lastChar === '॥' ? '½' : lastChar
-  const nextGlyph = currentGlyph === chip ? '' : chip
-  return `${whole}${nextGlyph}${loose ? '+' : ''}`
+  const amount = parseAmount(body)
+  const sameFraction = amount !== null && amount - Number(whole) === CHIP_VALUE[chip]
+  return `${whole}${sameFraction ? '' : chip}${loose ? '+' : ''}`
 }

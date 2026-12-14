@@ -31,6 +31,7 @@ const FIELD_ERRORS = new Map<string, Record<string, string>>([
   ['delivery_before_booking', { deliveryDate: ORDER_MESSAGES.deliveryBeforeBooking }],
   ['bad_adjustment', { adjustmentPaise: ORDER_MESSAGES.discountTooBig }],
   ['bad_amount', { advancePaise: ORDER_MESSAGES.amount }],
+  ['bad_total', { fixedTotalPaise: ORDER_MESSAGES.amount }],
 ])
 
 /** Database errors passed to the form as they are (it has a message for each). */
@@ -84,6 +85,7 @@ export async function createOrderAction(input: OrderInput): Promise<ActionResult
     p_items: rpcItems(order.items),
     p_advance_paise: order.advancePaise,
     p_advance_method: order.advanceMethod,
+    p_fixed_total_paise: order.fixedTotalPaise,
   })
   if (error) return orderFailure('create_order', error)
   const row = data[0]
@@ -110,6 +112,7 @@ export async function updateOrderAction(orderId: string, input: OrderEditInput):
     p_adjustment_paise: changes.adjustmentPaise,
     p_notes: changes.notes,
     p_items: rpcItems(changes.items),
+    p_fixed_total_paise: changes.fixedTotalPaise,
   })
   if (error) return orderFailure('update_order', error)
 

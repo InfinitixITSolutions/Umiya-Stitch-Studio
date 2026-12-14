@@ -168,7 +168,7 @@ it('says when measurements were changed, and sends the new ones', async () => {
   const card = screen.getByRole('region', { name: 'Shirt' })
   await user.click(within(card).getByRole('button', { expanded: false }))
   const chest = within(card).getByRole('textbox', { name: 'Chest' })
-  expect(chest).toHaveValue('33½')
+  expect(chest).toHaveValue('33.5')
   await user.clear(chest)
   await user.type(chest, '34')
   expect(card).toHaveTextContent('Changed')
@@ -193,7 +193,7 @@ it('stops on a measurement that is not in shop notation', async () => {
   await user.type(waist, '32.7')
   await user.click(screen.getByRole('button', { name: 'Next' }))
 
-  expect(screen.getByText('Use a whole number with ¼, ½ or ¾')).toBeInTheDocument()
+  expect(screen.getByText('Use a number like 39, 39.25, 39.5 or 39.75')).toBeInTheDocument()
   expect(waist).toHaveFocus()
   expect(screen.queryByRole('textbox', { name: 'Advance paid' })).not.toBeInTheDocument()
 })
@@ -212,6 +212,7 @@ it('edits an order without the advance, and saves the changes', async () => {
         bookingDate: '2026-12-01',
         deliveryDate: '2026-12-08',
         adjustmentPaise: 0,
+        fixedTotalPaise: null,
         notes: '',
         paidPaise: 100000,
         items: [{ id: ITEM, personId: RAVI, garmentTypeId: PANT, itemName: 'Pant', qty: 1, ratePaise: 120000, notes: '' }],
@@ -236,8 +237,158 @@ it('edits an order without the advance, and saves the changes', async () => {
     bookingDate: '2026-12-01',
     deliveryDate: '2026-12-08',
     adjustmentPaise: 0,
+    fixedTotalPaise: null,
     notes: '',
     items: [{ id: ITEM, personId: RAVI, garmentTypeId: PANT, itemName: null, qty: 1, ratePaise: 130000, values: { [WAIST]: { v: 32, loose: false } }, notes: '' }],
   })
   expect(localStorage.getItem(draftKey(ACCOUNT))).toBeNull()
+})
+
+describe('one total for the whole order', () => {
+  const totalProps: OrderFormProps = { ...props, pricing: 'total' }
+
+  /** One Shirt, delivery in 7 days, then the order total and advance typed on the last step. */
+  async function fillTotalOrder(user: UserEvent, total: string) {
+    await user.click(screen.getByRole('button', { name: 'Shirt' }))
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: '+7 days' }))
+    await user.type(screen.getByRole('textbox', { name: 'Order total' }), total)
+  }
+
+  it('has no rate on the items, and one Order total on the last step', async () => {
+    const user = userEvent.setup()
+    render(<OrderForm {...totalProps} />)
+    await user.click(screen.getByRole('button', { name: 'Shirt' }))
+    expect(screen.queryByRole('textbox', { name: 'Rate (optional)' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByRole('textbox', { name: 'Order total' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Advance paid' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: /Discount amount|Extra amount/ })).not.toBeInTheDocument()
+  })
+
+  it('shows what is left to pay from the typed total and advance', async () => {
+    const user = userEvent.setup()
+    render(<OrderForm {...totalProps} />)
+    await fillTotalOrder(user, '2500')
+    await user.type(screen.getByRole('textbox', { name: 'Advance paid' }), '1000')
+
+    expect(screen.getByRole('status', { name: 'Order total' })).toHaveTextContent('₹2,500')
+    const summary = screen.getByRole('region', { name: 'Summary' })
+    expect(summary).toHaveTextContent('Remaining₹1,500')
+  })
+
+  it('saves the typed amount as the order total, with no item rates', async () => {
+    actions.createOrderAction.mockReturnValue(new Promise(() => {}))
+    const user = userEvent.setup()
+    render(<OrderForm {...totalProps} />)
+    await fillTotalOrder(user, '2500')
+
+    await user.click(screen.getByRole('button', { name: 'Save order' }))
+
+    expect(actions.createOrderAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fixedTotalPaise: 250000,
+        adjustmentPaise: 0,
+        items: [expect.objectContaining({ garmentTypeId: SHIRT, ratePaise: 0 })],
+      }),
+    )
+  })
+
+  it('keeps a priced order priced item by item, whatever the shop setting', async () => {
+    actions.createOrderAction.mockReturnValue(new Promise(() => {}))
+    const user = userEvent.setup()
+    render(<OrderForm {...props} />)
+    await fillShirtOrder(user)
+
+    await user.click(screen.getByRole('button', { name: 'Save order' }))
+
+    expect(actions.createOrderAction).toHaveBeenCalledWith(expect.objectContaining({ fixedTotalPaise: null }))
+  })
+
+  it('edits a one-total order by its total', async () => {
+    actions.updateOrderAction.mockReturnValue(new Promise(() => {}))
+    const user = userEvent.setup()
+    render(
+      <OrderForm
+        {...props}
+        mode="edit"
+        pricing="total"
+        order={{
+          orderId: ORDER,
+          slipNo: 1745,
+          bookingDate: '2026-12-03',
+          deliveryDate: '2026-12-10',
+          adjustmentPaise: 0,
+          fixedTotalPaise: 250000,
+          notes: '',
+          paidPaise: 100000,
+          items: [{ id: ITEM, personId: RAVI, garmentTypeId: SHIRT, itemName: 'Shirt', qty: 1, ratePaise: null, notes: '' }],
+        }}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    const total = screen.getByRole('textbox', { name: 'Order total' })
+    expect(total).toHaveValue('2500')
+    expect(screen.queryByRole('textbox', { name: 'Advance paid' })).not.toBeInTheDocument()
+
+    await user.clear(total)
+    await user.type(total, '2800')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(actions.updateOrderAction).toHaveBeenCalledWith(ORDER, expect.objectContaining({ fixedTotalPaise: 280000 }))
+  })
+})
+
+describe('a draft typed under the other pricing setting', () => {
+  const pant = { key: 'k1', personId: RAVI, garmentTypeId: PANT, itemName: '', qty: 2, ratePaise: 120000, notes: '' }
+
+  it('turns the typed rates into the order total, and says so', async () => {
+    saveDraft(ACCOUNT, { ...emptyDraft(ACCOUNT), items: [pant], adjustment: 'discount', adjustmentPaise: 20000 })
+    const user = userEvent.setup()
+    render(<OrderForm {...props} pricing="total" />)
+
+    expect(await screen.findByText('Continuing your unsaved order')).toBeInTheDocument()
+    // 2 × ₹1,200 − ₹200: nothing typed is lost, and the person is told where it went.
+    expect(screen.getByText(/one total per order[\s\S]*₹2,200/)).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Rate (optional)' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByRole('textbox', { name: 'Order total' })).toHaveValue('2200')
+  })
+
+  it('drops a typed order total when items are priced one by one, and says how much it was', async () => {
+    saveDraft(ACCOUNT, { ...emptyDraft(ACCOUNT, 'total'), items: [{ ...pant, ratePaise: null }], totalPaise: 250000 })
+    render(<OrderForm {...props} />)
+
+    expect(await screen.findByText('Continuing your unsaved order')).toBeInTheDocument()
+    expect(screen.getByText(/each item[\s\S]*₹2,500/)).toBeInTheDocument()
+    expect(rateOf('Pant')).toHaveValue('')
+  })
+
+  it('says nothing extra when the draft already matches the setting', async () => {
+    saveDraft(ACCOUNT, { ...emptyDraft(ACCOUNT), items: [pant] })
+    render(<OrderForm {...props} />)
+
+    expect(await screen.findByText('Continuing your unsaved order')).toBeInTheDocument()
+    expect(screen.queryByText(/one total per order|prices each item/)).not.toBeInTheDocument()
+  })
+
+  it('saves a draft started under one total as one-total, even after a reload', async () => {
+    actions.createOrderAction.mockReturnValue(new Promise(() => {}))
+    const user = userEvent.setup()
+    const { unmount } = render(<OrderForm {...props} pricing="total" />)
+    await user.click(screen.getByRole('button', { name: 'Shirt' }))
+    // The autosave waits half a second after the last change.
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(draftKey(ACCOUNT)) ?? 'null')).toMatchObject({ pricing: 'total' }))
+    unmount()
+
+    render(<OrderForm {...props} pricing="total" />)
+    expect(await screen.findByText('Continuing your unsaved order')).toBeInTheDocument()
+    expect(screen.queryByText(/one total per order|prices each item/)).not.toBeInTheDocument()
+  })
 })

@@ -4,10 +4,12 @@ import {
   cardChanged,
   clearDraft,
   draftKey,
+  draftTotals,
   emptyDraft,
   groupKey,
   itemsStepErrors,
   loadDraft,
+  matchPricing,
   paymentStepErrors,
   saveDraft,
   type DraftItem,
@@ -39,6 +41,7 @@ const validInput: OrderInput = {
   bookingDate: '2026-12-03',
   deliveryDate: '2026-12-10',
   adjustmentPaise: 0,
+  fixedTotalPaise: null,
   notes: '',
   items: [item],
   advancePaise: 0,
@@ -243,5 +246,142 @@ describe('paymentInputSchema', () => {
     const issue = result.error?.issues.find((candidate) => candidate.path[0] === path)
     expect(issue).toBeDefined()
     if (message) expect(issue?.message).toBe(message)
+  })
+})
+
+describe('one total for the whole order', () => {
+  const unpricedItem: OrderItemInput = { ...item, qty: 3, ratePaise: 0 }
+
+  it('a fixed total replaces the items and adjustment in the totals', () => {
+    expect(computeTotals([{ qty: 3, ratePaise: 0 }], 0, 100000, 250000)).toEqual({ itemsPaise: 0, totalPaise: 250000, balancePaise: 150000 })
+    expect(computeTotals([{ qty: 2, ratePaise: 80000 }], -10000, 0, null)).toMatchObject({ totalPaise: 150000 })
+  })
+
+  it('the schema takes a fixed total on items with no rate, and null when there is none', () => {
+    expect(orderInputSchema.safeParse({ ...validInput, items: [unpricedItem], fixedTotalPaise: 250000 }).success).toBe(true)
+    const without: Partial<OrderInput> = { ...validInput }
+    delete without.fixedTotalPaise
+    const parsed = orderInputSchema.safeParse(without)
+    expect(parsed.success && parsed.data.fixedTotalPaise).toBeNull()
+  })
+
+  it.each([
+    [-1, 'Enter the amount in rupees'],
+    [1_000_000_001, 'This total is too large. Check the rates.'],
+  ])('the schema rejects a fixed total of %i', (fixedTotalPaise, message) => {
+    const result = orderInputSchema.safeParse({ ...validInput, fixedTotalPaise })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(message)
+  })
+
+  it('builds the order with the typed total and no item rates in total mode', () => {
+    const draft = draftWith({ items: [shirtItem, otherItem], totalPaise: 250000, adjustment: 'extra', adjustmentPaise: 5000, deliveryDate: '2026-12-10' })
+    const input = buildOrderInput(draft, { garments, baselines: {}, today: '2026-12-03', keepHiddenValues: false, pricing: 'total' })
+    expect(input.fixedTotalPaise).toBe(250000)
+    expect(input.adjustmentPaise).toBe(0)
+    expect(input.items.map((line) => line.ratePaise)).toEqual([0, 0])
+  })
+
+  it('keeps the order a one-total order when the total is left blank', () => {
+    const draft = draftWith({ items: [shirtItem], deliveryDate: '2026-12-10' })
+    const input = buildOrderInput(draft, { garments, baselines: {}, today: '2026-12-03', keepHiddenValues: false, pricing: 'total' })
+    expect(input.fixedTotalPaise).toBe(0)
+  })
+
+  it('builds no fixed total in item mode, and keeps the rates', () => {
+    const draft = draftWith({ items: [shirtItem], totalPaise: 250000, deliveryDate: '2026-12-10' })
+    const input = buildOrderInput(draft, { garments, baselines: {}, today: '2026-12-03', keepHiddenValues: false, pricing: 'item' })
+    expect(input.fixedTotalPaise).toBeNull()
+    expect(input.items[0].ratePaise).toBe(80000)
+  })
+
+  it('shows the typed total while typing, whatever the rates', () => {
+    const draft = draftWith({ items: [shirtItem], totalPaise: 250000 })
+    expect(draftTotals(draft, 100000, 'total')).toEqual({ itemsPaise: 0, totalPaise: 250000, balancePaise: 150000 })
+    expect(draftTotals(draft, 100000, 'item')).toMatchObject({ totalPaise: 160000 })
+  })
+
+  it('keeps the typed total in the stored draft, and opens a draft saved before totals existed', () => {
+    saveDraft(ACCOUNT, draftWith({ totalPaise: 250000 }))
+    expect(loadDraft(ACCOUNT)?.totalPaise).toBe(250000)
+
+    const older: Partial<OrderDraft> = { ...emptyDraft(ACCOUNT) }
+    delete older.totalPaise
+    localStorage.setItem(draftKey(ACCOUNT), JSON.stringify(older))
+    expect(loadDraft(ACCOUNT)?.totalPaise).toBeNull()
+  })
+})
+
+describe('a draft restored after the pricing setting changed', () => {
+  const rated = (patch: Partial<OrderDraft> = {}) =>
+    draftWith({
+      items: [
+        { ...shirtItem, qty: 2, ratePaise: 80000 },
+        { ...otherItem, ratePaise: 120000 },
+      ],
+      ...patch,
+    })
+
+  it('remembers how it was priced, and opens a draft saved before that as item-priced', () => {
+    expect(emptyDraft(ACCOUNT).pricing).toBe('item')
+    expect(emptyDraft(ACCOUNT, 'total').pricing).toBe('total')
+
+    saveDraft(ACCOUNT, emptyDraft(ACCOUNT, 'total'))
+    expect(loadDraft(ACCOUNT)?.pricing).toBe('total')
+
+    const older: Partial<OrderDraft> = { ...emptyDraft(ACCOUNT) }
+    delete older.pricing
+    localStorage.setItem(draftKey(ACCOUNT), JSON.stringify(older))
+    expect(loadDraft(ACCOUNT)?.pricing).toBe('item')
+  })
+
+  it('leaves a draft alone when the setting is the same', () => {
+    const draft = rated()
+    expect(matchPricing(draft, 'item')).toEqual({ draft, notice: null })
+    const oneTotal = draftWith({ pricing: 'total', totalPaise: 250000 })
+    expect(matchPricing(oneTotal, 'total')).toEqual({ draft: oneTotal, notice: null })
+  })
+
+  it('adds up the rates of an item-priced draft into the order total, discount included', () => {
+    const { draft, notice } = matchPricing(rated({ adjustment: 'discount', adjustmentPaise: 20000 }), 'total')
+    // 2 × ₹800 + ₹1,200 − ₹200
+    expect(draft).toMatchObject({ pricing: 'total', totalPaise: 260000, adjustmentPaise: null })
+    expect(notice).toContain('₹2,600')
+    expect(notice).toContain('one total')
+  })
+
+  it('adds an extra charge on top', () => {
+    expect(matchPricing(rated({ adjustment: 'extra', adjustmentPaise: 5000 }), 'total').draft.totalPaise).toBe(285000)
+  })
+
+  it('leaves the total empty (not set yet) when a discount takes everything off', () => {
+    const { draft, notice } = matchPricing(rated({ adjustment: 'discount', adjustmentPaise: 999999 }), 'total')
+    expect(draft).toMatchObject({ pricing: 'total', totalPaise: null, adjustmentPaise: null })
+    expect(notice).toBeNull()
+  })
+
+  it('switches an item-priced draft with nothing priced yet without a word', () => {
+    const { draft, notice } = matchPricing(draftWith({ items: [{ ...shirtItem, ratePaise: null }] }), 'total')
+    expect(draft).toMatchObject({ pricing: 'total', totalPaise: null })
+    expect(notice).toBeNull()
+  })
+
+  it('keeps an order total that is already there', () => {
+    const { draft } = matchPricing(rated({ totalPaise: 300000 }), 'total')
+    expect(draft.totalPaise).toBe(300000)
+  })
+
+  it('drops the typed total of a one-total draft, says how much it was, and keeps the item rates', () => {
+    const { draft, notice } = matchPricing(rated({ pricing: 'total', totalPaise: 250000 }), 'item')
+    expect(draft).toMatchObject({ pricing: 'item', totalPaise: null })
+    expect(draft.items.map((line) => line.ratePaise)).toEqual([80000, 120000])
+    expect(notice).toContain('₹2,500')
+    expect(notice).toContain('each item')
+  })
+
+  it('switches a one-total draft with no total typed without a word', () => {
+    const { draft, notice } = matchPricing(draftWith({ pricing: 'total', items: [shirtItem] }), 'item')
+    expect(draft.pricing).toBe('item')
+    expect(notice).toBeNull()
   })
 })
