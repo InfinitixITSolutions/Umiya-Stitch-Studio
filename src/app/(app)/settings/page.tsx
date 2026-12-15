@@ -21,7 +21,7 @@ export default function SettingsPage() {
   return (
     <>
       <BrandHeader />
-      <main className="flex flex-col gap-6 px-4 pb-6">
+      <main className="flex flex-col gap-6 px-4 pb-24">
         <h1 className="px-1 text-2xl font-semibold">Settings</h1>
         {/* Settings are read as the signed-in user, so they stream in after the page shell. */}
         <Suspense fallback={<SettingsSkeleton />}>

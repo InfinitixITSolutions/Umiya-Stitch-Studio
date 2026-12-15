@@ -8,7 +8,7 @@ export default function Home() {
   return (
     <>
       <BrandHeader />
-      <main className="flex flex-col gap-6 px-4 pb-6">
+      <main className="flex flex-col gap-6 px-4 pb-24">
         <SearchBox autoFocus />
         {/* The list reads the database as the signed-in user, so it streams in after the page shell. */}
         <Suspense fallback={<DueListSkeleton />}>
