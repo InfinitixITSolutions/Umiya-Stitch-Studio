@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Activity, useState } from 'react'
 import { BalanceBadge } from '@/components/balance-badge'
@@ -179,6 +179,26 @@ describe('BottomNav', () => {
     expect(screen.getByRole('link', { name: 'New order' })).toHaveAttribute('href', '/orders/new')
 
     route.pathname = '/orders/new'
+    rerender(<BottomNav />)
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  })
+
+  it('has an Orders tab between Home and New order, shown on the Orders page', () => {
+    route.pathname = '/orders'
+    render(<BottomNav />)
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Orders', 'New order', 'Settings'])
+    expect(screen.getByRole('link', { name: 'Orders' })).toHaveAttribute('href', '/orders')
+    expect(screen.getByRole('link', { name: 'Orders' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('is not marked as on Orders anywhere else, and hides on one order', () => {
+    route.pathname = '/'
+    const { rerender } = render(<BottomNav />)
+    expect(screen.getByRole('link', { name: 'Orders' })).not.toHaveAttribute('aria-current')
+
+    route.pathname = '/orders/f0000000-0000-4000-8000-000000000001'
     rerender(<BottomNav />)
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
   })

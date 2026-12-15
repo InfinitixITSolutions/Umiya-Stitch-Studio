@@ -1,5 +1,6 @@
 import 'server-only'
 import { parseSnapshot, type Snapshot } from '@/lib/measurement-values'
+import { statusesOf, type ListedOrder, type OrderFilter } from '@/lib/order-list'
 import type { PaymentMethod } from '@/lib/order-schema'
 import type { OrderStatus } from '@/lib/order-status'
 import { isUuid } from '@/server/customers'
@@ -42,6 +43,53 @@ export async function listDueOrders(db: DB): Promise<DueOrder[]> {
     status: row.status === 'ready' ? 'ready' : 'booked',
     balancePaise: row.balance_paise ?? 0,
   }))
+}
+
+/**
+ * Orders of any status for the Orders page, newest slip first: one page of `limit`, and whether
+ * there are older ones. (Home's list only has what is still open.)
+ */
+export async function listOrders(db: DB, filter: OrderFilter, limit: number): Promise<{ orders: ListedOrder[]; hasMore: boolean }> {
+  const rows = await db.query<{
+    order_id: string
+    slip_no: number
+    account_id: string
+    mobile: string
+    names: string[] | null
+    booking_date: string
+    delivery_date: string
+    status: OrderStatus
+    balance_paise: number | null
+  }>(
+    `select o.id as order_id, o.slip_no, o.account_id, a.mobile,
+            (select array_agg(distinct p.name order by p.name)
+               from public.order_items oi join public.people p on p.id = oi.person_id
+              where oi.order_id = o.id) as names,
+            o.booking_date, o.delivery_date, o.status, t.balance_paise
+       from public.orders o
+       join public.accounts a on a.id = o.account_id
+       join public.order_totals t on t.order_id = o.id
+      where o.status = any($1::public.order_status[])
+      order by o.slip_no desc
+      limit $2`,
+    // One more than a page, to know whether there is another.
+    [statusesOf(filter), limit + 1],
+  )
+
+  return {
+    orders: rows.slice(0, limit).map((row) => ({
+      orderId: row.order_id,
+      slipNo: row.slip_no,
+      accountId: row.account_id,
+      mobile: row.mobile,
+      names: row.names ?? [],
+      bookingDate: row.booking_date,
+      deliveryDate: row.delivery_date,
+      status: row.status,
+      balancePaise: row.balance_paise ?? 0,
+    })),
+    hasMore: rows.length > limit,
+  }
 }
 
 export type OrderItemDetail = {
