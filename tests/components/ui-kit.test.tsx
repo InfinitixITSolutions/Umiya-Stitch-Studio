@@ -183,11 +183,17 @@ describe('BottomNav', () => {
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
   })
 
-  it('has an Orders tab between Home and New order, shown on the Orders page', () => {
+  it('has Orders as the middle tab, with the New order + button next to it, shown on the Orders page', () => {
     route.pathname = '/orders'
     render(<BottomNav />)
     const nav = screen.getByRole('navigation', { name: 'Main' })
-    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Orders', 'New order', 'Settings'])
+    // The + button has no text, only a name; it floats above Orders.
+    expect(within(nav).getAllByRole('link').map((link) => link.getAttribute('aria-label') ?? link.textContent)).toEqual([
+      'Home',
+      'Orders',
+      'New order',
+      'Settings',
+    ])
     expect(screen.getByRole('link', { name: 'Orders' })).toHaveAttribute('href', '/orders')
     expect(screen.getByRole('link', { name: 'Orders' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current')

@@ -15,7 +15,7 @@ export default function OrdersPage({ searchParams }: Props) {
   return (
     <>
       <BrandHeader />
-      <main className="flex flex-col gap-4 px-4 pb-6">
+      <main className="flex flex-col gap-4 px-4 pb-24">
         <h1 className="px-1 text-2xl font-semibold">Orders</h1>
         {/* The list reads the database as the signed-in user, so it streams in after the page shell. */}
         <Suspense fallback={<OrderListSkeleton />}>

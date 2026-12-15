@@ -75,3 +75,25 @@ test('Show more adds a page of older orders, and a made-up filter shows everythi
   await expect(filters(page).getByRole('link', { name: 'All' })).toHaveAttribute('aria-current', 'page')
   await expect(ordersList(page).getByRole('link').first()).toBeVisible()
 })
+
+test('Orders is the centre tab, with the New order + button floating directly above it', async ({ page }) => {
+  await page.goto('/')
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  await expect(nav.getByRole('link')).toHaveCount(4)
+  const [home, orders, settings, add] = await Promise.all(
+    ['Home', 'Orders', 'Settings', 'New order'].map((name) => nav.getByRole('link', { name }).boundingBox()),
+  )
+  const ordersIcon = await nav.getByRole('link', { name: 'Orders' }).locator(':scope > *').first().boundingBox()
+  const centreX = (box: { x: number; width: number }) => box.x + box.width / 2
+
+  // Orders is in the middle of the three tabs, and Home and Settings are equally far from it.
+  const barMiddle = page.viewportSize()!.width / 2
+  expect(Math.abs(centreX(orders!) - barMiddle)).toBeLessThanOrEqual(1)
+  expect(Math.abs(centreX(orders!) - centreX(home!) - (centreX(settings!) - centreX(orders!)))).toBeLessThanOrEqual(1)
+  // The + button is centred over Orders and sits above its icon, not on it.
+  expect(Math.abs(centreX(add!) - centreX(orders!))).toBeLessThanOrEqual(1)
+  expect(add!.y + add!.height).toBeLessThanOrEqual(ordersIcon!.y)
+  // Home, Orders and Settings icons are on one line.
+  const icons = await Promise.all(['Home', 'Orders', 'Settings'].map((n) => nav.getByRole('link', { name: n }).locator(':scope > *').first().boundingBox()))
+  for (const icon of icons) expect(Math.abs(icon!.y - icons[0]!.y)).toBeLessThanOrEqual(1)
+})

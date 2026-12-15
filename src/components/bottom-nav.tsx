@@ -11,24 +11,23 @@ import { cn } from '@/lib/utils'
  */
 const MAIN_PAGES = new Set(['/', '/orders', '/settings'])
 
-/** Home, Orders (all of them, delivered too), a raised "New order" button, and Settings. */
+/** Home, Orders (all of them, delivered too) in the middle, and Settings, with the "New order" + button floating above Orders. */
 export function BottomNav() {
   const pathname = usePathname()
   if (!MAIN_PAGES.has(pathname)) return null
 
   return (
     <nav aria-label="Main" className="sticky bottom-0 z-40 mt-auto border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-      <div className="mx-auto grid h-16 max-w-md grid-cols-4">
+      <div className="relative mx-auto grid h-16 max-w-md grid-cols-3">
         <NavLink href="/" label="Home" icon={HomeIcon} current={pathname === '/'} />
         <NavLink href="/orders" label="Orders" icon={ClipboardListIcon} current={pathname === '/orders'} />
+        {/* Floats above the middle tab (Orders), so the most common action is under the thumb. */}
         <Link
           href="/orders/new"
-          className="flex flex-col items-center justify-end gap-1 pb-2 text-xs font-semibold text-primary"
+          aria-label="New order"
+          className="absolute bottom-full left-1/2 mb-2 flex size-14 -translate-x-1/2 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-background active:scale-95"
         >
-          <span className="-mt-7 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-background">
-            <PlusIcon aria-hidden className="size-7" />
-          </span>
-          New order
+          <PlusIcon aria-hidden className="size-7" />
         </Link>
         <NavLink href="/settings" label="Settings" icon={SettingsIcon} current={pathname === '/settings'} />
       </div>
