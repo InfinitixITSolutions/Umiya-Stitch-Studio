@@ -12,6 +12,7 @@ import { getCustomer, getMeasurementBaselines } from '@/server/customers'
 import { listGarments } from '@/server/garments'
 import { getDb } from '@/server/db'
 import { getPricingMode } from '@/server/settings'
+import { listTailors } from '@/server/tailors'
 
 export const metadata: Metadata = { title: 'New order · Umiya Cutpiece' }
 
@@ -65,8 +66,9 @@ async function NewOrder({ searchParams }: Pick<Props, 'searchParams'>) {
   const people = customer.people.map((person) => ({ id: person.id, name: person.name }))
   const requested = typeof query.person === 'string' ? query.person : null
   const initialPersonId = people.find((person) => person.id === requested)?.id ?? people[0].id
-  const [garments, pricing, baselines] = await Promise.all([
+  const [garments, tailors, pricing, baselines] = await Promise.all([
     listGarments(db),
+    listTailors(db),
     getPricingMode(db),
     getMeasurementBaselines(
       db,
@@ -85,6 +87,7 @@ async function NewOrder({ searchParams }: Pick<Props, 'searchParams'>) {
         people={people}
         personNames={Object.fromEntries(people.map((person) => [person.id, person.name]))}
         garments={garments}
+        tailors={tailors}
         baselines={baselines}
         initialPersonId={initialPersonId}
         today={todayIso()}

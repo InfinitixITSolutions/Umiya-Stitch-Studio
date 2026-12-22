@@ -4,6 +4,7 @@ import { BackupLine } from '@/app/(app)/settings/backup-line'
 import { GarmentList } from '@/app/(app)/settings/garment-list'
 import { FieldList } from '@/app/(app)/settings/garments/[garmentId]/field-list'
 import { SlipStart } from '@/app/(app)/settings/slip-start'
+import { TailorList } from '@/app/(app)/settings/tailor-list'
 import { PricingSwitch } from '@/app/(app)/settings/pricing-switch'
 import { SlipToggles } from '@/app/(app)/settings/slip-toggles'
 import type { SettingsField, SettingsGarment } from '@/server/settings'
@@ -27,6 +28,9 @@ const actions = vi.hoisted(() => ({
   reorderFieldsAction: vi.fn(),
   setToggleAction: vi.fn(),
   setPricingModeAction: vi.fn(),
+  addTailorAction: vi.fn(),
+  renameTailorAction: vi.fn(),
+  deleteTailorAction: vi.fn(),
 }))
 vi.mock('@/app/(app)/settings/actions', () => actions)
 
@@ -255,6 +259,104 @@ describe('Garments', () => {
 
     expect(await within(sheet).findByText('There is already a garment with this name')).toBeInTheDocument()
     expect(router.push).not.toHaveBeenCalled()
+  })
+})
+
+describe('Tailors', () => {
+  const RAFIQ = 'f0000000-0000-4000-8000-0000000000a1'
+  const SALIM = 'f0000000-0000-4000-8000-0000000000a2'
+  const tailors = [
+    { id: RAFIQ, name: 'Rafiq' },
+    { id: SALIM, name: 'Salim' },
+  ]
+
+  it('lists the tailors, and says when there are none', () => {
+    const { unmount } = render(<TailorList tailors={tailors} />)
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      expect.stringContaining('Rafiq'),
+      expect.stringContaining('Salim'),
+    ])
+    unmount()
+
+    render(<TailorList tailors={[]} />)
+    expect(screen.getByText('No tailors yet')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add tailor' })).toBeInTheDocument()
+  })
+
+  it('adds a tailor', async () => {
+    actions.addTailorAction.mockResolvedValue(saved)
+    const user = userEvent.setup()
+    render(<TailorList tailors={tailors} />)
+    await user.click(screen.getByRole('button', { name: 'Add tailor' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Add tailor' })
+    await user.type(within(sheet).getByRole('textbox', { name: 'Name' }), '  Imran ')
+    await user.click(within(sheet).getByRole('button', { name: 'Save tailor' }))
+
+    await waitFor(() => expect(actions.addTailorAction).toHaveBeenCalledWith('  Imran '))
+    expect(toast.success).toHaveBeenCalledWith('Imran added')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('says when the name is taken, and stays open', async () => {
+    actions.addTailorAction.mockResolvedValue({
+      ok: false,
+      error: 'Check the highlighted fields.',
+      fieldErrors: { name: 'There is already a tailor with this name' },
+    })
+    const user = userEvent.setup()
+    render(<TailorList tailors={tailors} />)
+    await user.click(screen.getByRole('button', { name: 'Add tailor' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Add tailor' })
+    await user.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'rafiq')
+    await user.click(within(sheet).getByRole('button', { name: 'Save tailor' }))
+
+    expect(await within(sheet).findByText('There is already a tailor with this name')).toBeInTheDocument()
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('renames a tailor, starting from the name it has', async () => {
+    actions.renameTailorAction.mockResolvedValue(saved)
+    const user = userEvent.setup()
+    render(<TailorList tailors={tailors} />)
+    await user.click(screen.getByRole('button', { name: 'Rename Salim' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Rename tailor' })
+    const name = within(sheet).getByRole('textbox', { name: 'Name' })
+    expect(name).toHaveValue('Salim')
+    await user.clear(name)
+    await user.type(name, 'Salim Bhai')
+    await user.click(within(sheet).getByRole('button', { name: 'Save name' }))
+
+    await waitFor(() => expect(actions.renameTailorAction).toHaveBeenCalledWith(SALIM, 'Salim Bhai'))
+    expect(toast.success).toHaveBeenCalledWith('Renamed to Salim Bhai')
+  })
+
+  it('deletes a tailor only after asking, and says past orders keep the name', async () => {
+    actions.deleteTailorAction.mockResolvedValue(saved)
+    const user = userEvent.setup()
+    render(<TailorList tailors={tailors} />)
+    await user.click(screen.getByRole('button', { name: 'Delete Rafiq' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Delete Rafiq?' })
+    expect(sheet).toHaveTextContent('Orders already given to Rafiq keep the name')
+    expect(actions.deleteTailorAction).not.toHaveBeenCalled()
+    await user.click(within(sheet).getByRole('button', { name: 'Keep tailor' }))
+    expect(actions.deleteTailorAction).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Delete Rafiq' }))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Delete Rafiq?' })).getByRole('button', { name: 'Delete tailor' }))
+
+    await waitFor(() => expect(actions.deleteTailorAction).toHaveBeenCalledWith(RAFIQ))
+    expect(toast.success).toHaveBeenCalledWith('Rafiq deleted')
+  })
+
+  it('keeps the tailor and says so when deleting does not work', async () => {
+    actions.deleteTailorAction.mockResolvedValue({ ok: false, error: 'Not saved. Check internet and try again.' })
+    const user = userEvent.setup()
+    render(<TailorList tailors={tailors} />)
+    await user.click(screen.getByRole('button', { name: 'Delete Salim' }))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Delete Salim?' })).getByRole('button', { name: 'Delete tailor' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Not saved. Check internet and try again.'))
+    expect(toast.success).not.toHaveBeenCalled()
   })
 })
 

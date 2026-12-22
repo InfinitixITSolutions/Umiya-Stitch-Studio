@@ -12,6 +12,7 @@ import { balanceLabel, formatRupees, isUnpriced } from '@/lib/money'
 import { signedAdjustment, type FormErrors, type OrderDraft } from '@/lib/order-draft'
 import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS, type OrderTotals, type PricingMode } from '@/lib/order-schema'
 import { cn } from '@/lib/utils'
+import { TailorPicker, type OrderTailor } from './tailor-picker'
 
 /** Quick picks for the delivery date, counted from the booking date. */
 const DELIVERY_DAYS = [3, 7, 10]
@@ -25,6 +26,8 @@ type Props = {
   /** Each item has its rate (discount or extra on top), or the whole order has one amount typed here. */
   pricing: PricingMode
   draft: OrderDraft
+  /** The shop's tailors, for the Tailor chips. */
+  tailors: OrderTailor[]
   today: string
   lines: SummaryLine[]
   totals: OrderTotals
@@ -34,8 +37,8 @@ type Props = {
   onChange: (patch: Partial<OrderDraft>) => void
 }
 
-/** Step 3: booking and delivery dates, the order total (or a discount or extra charge), the advance, notes and the summary. */
-export function PaymentStep({ formId, headingRef, mode, pricing, draft, today, lines, totals, paidPaise, errors, onChange }: Props) {
+/** Step 3: booking and delivery dates, the tailor, the order total (or a discount or extra charge), the advance, notes and the summary. */
+export function PaymentStep({ formId, headingRef, mode, pricing, draft, tailors, today, lines, totals, paidPaise, errors, onChange }: Props) {
   const booking = draft.bookingDate || today
   const ids = {
     booking: `${formId}-booking`,
@@ -101,6 +104,15 @@ export function PaymentStep({ formId, headingRef, mode, pricing, draft, today, l
             (draft.deliveryDate ? `${formatDay(draft.deliveryDate)} · ${relativeDay(draft.deliveryDate, today)}` : 'Tap a quick pick or choose a date.')}
         </p>
       </div>
+
+      <TailorPicker
+        formId={formId}
+        tailors={tailors}
+        tailorId={draft.tailorId}
+        other={draft.tailorOther}
+        error={errors.tailorName}
+        onChange={onChange}
+      />
 
       {oneTotal ? (
         <MoneyInput

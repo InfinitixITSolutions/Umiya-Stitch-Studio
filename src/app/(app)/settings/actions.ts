@@ -19,6 +19,7 @@ import {
   SETTINGS_MESSAGES,
   shopSchema,
   slipStartSchema,
+  tailorNameSchema,
   type FieldInput,
   type ShopInput,
 } from '@/lib/settings-schema'
@@ -117,6 +118,50 @@ export async function renameGarmentAction(garmentId: string, name: string): Prom
   const { data, error } = await db.attempt('update public.garment_types set name = $1 where id = $2 returning id', [parsed.data, garmentId])
   if (isDuplicate(error)) return fail(CHECK, { name: SETTINGS_MESSAGES.garmentNameTaken })
   if (error || data.length === 0) return notSaved('rename garment', error)
+  refresh()
+  return ok(null)
+}
+
+/** A new tailor in the shop's list, offered on every new order. */
+export async function addTailorAction(name: string): Promise<ActionResult<null>> {
+  const parsed = tailorNameSchema.safeParse(name)
+  if (!parsed.success) return fail(CHECK, { name: parsed.error.issues[0].message })
+  const db = await signedIn()
+  if (!db) return fail(LOGGED_OUT_MESSAGE)
+
+  const { error } = await db.attempt('insert into public.tailors (name) values ($1)', [parsed.data])
+  if (isDuplicate(error)) return fail(CHECK, { name: SETTINGS_MESSAGES.tailorNameTaken })
+  if (error) return notSaved('add tailor', error)
+  refresh()
+  return ok(null)
+}
+
+/** Renames a tailor in the list. Orders already given to them keep the name they were booked with. */
+export async function renameTailorAction(tailorId: string, name: string): Promise<ActionResult<null>> {
+  const parsed = tailorNameSchema.safeParse(name)
+  if (!uuid.safeParse(tailorId).success) return fail(NOT_SAVED_MESSAGE)
+  if (!parsed.success) return fail(CHECK, { name: parsed.error.issues[0].message })
+  const db = await signedIn()
+  if (!db) return fail(LOGGED_OUT_MESSAGE)
+
+  const { data, error } = await db.attempt('update public.tailors set name = $1 where id = $2 returning id', [parsed.data, tailorId])
+  if (isDuplicate(error)) return fail(CHECK, { name: SETTINGS_MESSAGES.tailorNameTaken })
+  if (error || data.length === 0) return notSaved('rename tailor', error)
+  refresh()
+  return ok(null)
+}
+
+/**
+ * Removes a tailor from the list. Orders already given to them keep the name they were booked with
+ * (the database clears the link, not the name). A tailor that is already gone counts as deleted.
+ */
+export async function deleteTailorAction(tailorId: string): Promise<ActionResult<null>> {
+  if (!uuid.safeParse(tailorId).success) return fail(NOT_SAVED_MESSAGE)
+  const db = await signedIn()
+  if (!db) return fail(LOGGED_OUT_MESSAGE)
+
+  const { error } = await db.attempt('delete from public.tailors where id = $1', [tailorId])
+  if (error) return notSaved('delete tailor', error)
   refresh()
   return ok(null)
 }

@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { getShopSettings, listSettingsGarments } from '@/server/settings'
 import { getDb } from '@/server/db'
+import { listTailors } from '@/server/tailors'
 import { BackupLine } from './backup-line'
 import { GarmentList } from './garment-list'
 import { LogOut } from './log-out'
@@ -13,10 +14,11 @@ import { ShopLogo } from './shop-logo'
 import { PricingSwitch } from './pricing-switch'
 import { SlipStart } from './slip-start'
 import { SlipToggles } from './slip-toggles'
+import { TailorList } from './tailor-list'
 
 export const metadata: Metadata = { title: 'Settings · Umiya Cutpiece' }
 
-/** The shop's details, slip numbers, garments and their measurements, the slip buttons, backup, and Log out. */
+/** The shop's details, slip numbers, garments and their measurements, tailors, the slip buttons, backup, and Log out. */
 export default function SettingsPage() {
   return (
     <>
@@ -34,7 +36,7 @@ export default function SettingsPage() {
 
 async function Settings() {
   const db = await getDb()
-  const [shop, garments] = await Promise.all([getShopSettings(db), listSettingsGarments(db)])
+  const [shop, garments, tailors] = await Promise.all([getShopSettings(db), listSettingsGarments(db), listTailors(db)])
 
   return (
     <>
@@ -47,6 +49,9 @@ async function Settings() {
       </Section>
       <Section label="Garments" hint="Measuring and booking show them in this order.">
         <GarmentList garments={garments} />
+      </Section>
+      <Section label="Tailors" hint="Pick one when you book an order. It is kept in the system, not printed on the slip.">
+        <TailorList tailors={tailors} />
       </Section>
       <Section label="Pricing">
         <PricingSwitch pricing={shop.pricing} />
@@ -77,7 +82,7 @@ function Section({ label, hint, children }: { label: string; hint?: string; chil
 function SettingsSkeleton() {
   return (
     <div aria-hidden className="grid gap-6">
-      {['h-24', 'h-20', 'h-72', 'h-36'].map((height) => (
+      {['h-24', 'h-20', 'h-72', 'h-36', 'h-36'].map((height) => (
         <div key={height} className="grid gap-2">
           <Skeleton className="h-5 w-32" />
           <Skeleton className={cn('w-full rounded-xl', height)} />

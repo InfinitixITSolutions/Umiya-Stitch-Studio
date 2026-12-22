@@ -14,6 +14,7 @@ import { getCustomer, getMeasurementBaselines } from '@/server/customers'
 import { listGarments } from '@/server/garments'
 import { getOrder } from '@/server/orders'
 import { getDb } from '@/server/db'
+import { listTailors } from '@/server/tailors'
 
 export const metadata: Metadata = { title: 'Edit order · Umiya Cutpiece' }
 
@@ -60,7 +61,11 @@ async function EditOrder({ params }: Pick<Props, 'params'>) {
     ...order.items.map((item) => [item.personId, item.personName] as const),
     ...people.map((person) => [person.id, person.name] as const),
   ])
-  const [garments, current] = await Promise.all([listGarments(db), getMeasurementBaselines(db, Object.keys(personNames))])
+  const [garments, tailors, current] = await Promise.all([
+    listGarments(db),
+    listTailors(db),
+    getMeasurementBaselines(db, Object.keys(personNames)),
+  ])
 
   // A piece on this order starts from the measurements saved with it; a garment added now
   // starts from the person's current measurements.
@@ -82,6 +87,7 @@ async function EditOrder({ params }: Pick<Props, 'params'>) {
         people={people}
         personNames={personNames}
         garments={garments}
+        tailors={tailors}
         baselines={{ ...current, ...saved }}
         initialPersonId={people.find((person) => person.id === order.items[0]?.personId)?.id ?? people[0]?.id ?? order.items[0].personId}
         today={todayIso()}
@@ -94,6 +100,8 @@ async function EditOrder({ params }: Pick<Props, 'params'>) {
           deliveryDate: order.deliveryDate,
           adjustmentPaise: order.adjustmentPaise,
           fixedTotalPaise: order.fixedTotalPaise,
+          tailorId: order.tailorId,
+          tailorName: order.tailorName,
           notes: order.notes,
           paidPaise: order.paidPaise,
           items: order.items.map((item) => ({

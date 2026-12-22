@@ -8,6 +8,8 @@ it('exports every backup table', async () => {
 
   expect(Object.keys(counts).sort()).toEqual([...BACKUP_TABLES].sort())
   expect(counts.garment_types).toBeGreaterThanOrEqual(8)
+  // The tailors list is backed up with the orders that name them.
+  expect(BACKUP_TABLES).toContain('tailors')
   expect(counts.shop_settings).toBe(1)
   const inDatabase = await asOwner(async (q) => {
     const result: Record<string, number> = {}

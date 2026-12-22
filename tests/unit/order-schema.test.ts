@@ -42,6 +42,8 @@ const validInput: OrderInput = {
   deliveryDate: '2026-12-10',
   adjustmentPaise: 0,
   fixedTotalPaise: null,
+  tailorId: null,
+  tailorName: null,
   notes: '',
   items: [item],
   advancePaise: 0,
@@ -383,5 +385,57 @@ describe('a draft restored after the pricing setting changed', () => {
     const { draft, notice } = matchPricing(draftWith({ pricing: 'total', items: [shirtItem] }), 'item')
     expect(draft.pricing).toBe('item')
     expect(notice).toBeNull()
+  })
+})
+
+describe('the tailor of an order', () => {
+  const TAILOR = 'f0000000-0000-4000-8000-0000000000a1'
+  const build = (patch: Partial<OrderDraft>) =>
+    buildOrderInput(draftWith({ items: [shirtItem], deliveryDate: '2026-12-10', ...patch }), {
+      garments,
+      baselines: {},
+      today: '2026-12-03',
+      keepHiddenValues: false,
+    })
+
+  it('sends no tailor unless one is picked', () => {
+    expect(build({})).toMatchObject({ tailorId: null, tailorName: null })
+  })
+
+  it('sends a tailor from the list by id, with no typed name', () => {
+    expect(build({ tailorId: TAILOR })).toMatchObject({ tailorId: TAILOR, tailorName: null })
+  })
+
+  it('sends a one-off name typed under Other, trimmed, and no id', () => {
+    expect(build({ tailorOther: '  Visiting Karigar ' })).toMatchObject({ tailorId: null, tailorName: 'Visiting Karigar' })
+  })
+
+  it('treats Other with nothing typed as no tailor', () => {
+    expect(build({ tailorOther: '   ' })).toMatchObject({ tailorId: null, tailorName: null })
+  })
+
+  it('lets Other win when both are somehow set, so a typed name is never lost', () => {
+    expect(build({ tailorId: TAILOR, tailorOther: 'Visiting Karigar' })).toMatchObject({ tailorId: null, tailorName: 'Visiting Karigar' })
+  })
+
+  it('the schema takes a tailor, and none, and refuses a name over 40 letters', () => {
+    expect(orderInputSchema.safeParse({ ...validInput, tailorId: TAILOR }).success).toBe(true)
+    const withoutTailor: Partial<OrderInput> = { ...validInput }
+    delete withoutTailor.tailorId
+    delete withoutTailor.tailorName
+    expect(orderInputSchema.safeParse(withoutTailor).success).toBe(true)
+    const long = orderInputSchema.safeParse({ ...validInput, tailorName: 'x'.repeat(41) })
+    expect(long.success).toBe(false)
+    expect(long.error?.issues.map((issue) => issue.message)).toContain('Keep the tailor name under 40 letters')
+  })
+
+  it('opens a draft saved before tailors existed, with no tailor', () => {
+    localStorage.clear()
+    saveDraft(ACCOUNT, draftWith({ items: [shirtItem] }))
+    const raw = JSON.parse(localStorage.getItem(draftKey(ACCOUNT)) ?? '{}')
+    delete raw.tailorId
+    delete raw.tailorOther
+    localStorage.setItem(draftKey(ACCOUNT), JSON.stringify(raw))
+    expect(loadDraft(ACCOUNT)).toMatchObject({ tailorId: null, tailorOther: null })
   })
 })

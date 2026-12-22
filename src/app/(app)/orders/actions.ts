@@ -32,10 +32,11 @@ const FIELD_ERRORS = new Map<string, Record<string, string>>([
   ['bad_adjustment', { adjustmentPaise: ORDER_MESSAGES.discountTooBig }],
   ['bad_amount', { advancePaise: ORDER_MESSAGES.amount }],
   ['bad_total', { fixedTotalPaise: ORDER_MESSAGES.amount }],
+  ['tailor_name_long', { tailorName: ORDER_MESSAGES.tailorName }],
 ])
 
 /** Database errors passed to the form as they are (it has a message for each). */
-const REPORTED = new Set(['order_locked', 'order_not_found', 'person_not_in_account', 'unknown_garment', 'unknown_field', 'item_not_in_order'])
+const REPORTED = new Set(['order_locked', 'order_not_found', 'person_not_in_account', 'unknown_garment', 'unknown_field', 'item_not_in_order', 'unknown_tailor'])
 
 function orderFailure(rpc: string, error: { message: string; details?: string | null }): ActionFailure {
   if (error.message === 'bad_value' && error.details) {
@@ -86,6 +87,8 @@ export async function createOrderAction(input: OrderInput): Promise<ActionResult
     p_advance_paise: order.advancePaise,
     p_advance_method: order.advanceMethod,
     p_fixed_total_paise: order.fixedTotalPaise,
+    p_tailor_id: order.tailorId,
+    p_tailor_name: order.tailorName,
   })
   if (error) return orderFailure('create_order', error)
   const row = data[0]
@@ -113,6 +116,8 @@ export async function updateOrderAction(orderId: string, input: OrderEditInput):
     p_notes: changes.notes,
     p_items: rpcItems(changes.items),
     p_fixed_total_paise: changes.fixedTotalPaise,
+    p_tailor_id: changes.tailorId,
+    p_tailor_name: changes.tailorName,
   })
   if (error) return orderFailure('update_order', error)
 

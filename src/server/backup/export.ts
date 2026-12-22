@@ -9,6 +9,7 @@ export const BACKUP_TABLES = [
   'people',
   'garment_types',
   'measurement_fields',
+  'tailors',
   'measurement_sets',
   'orders',
   'order_items',

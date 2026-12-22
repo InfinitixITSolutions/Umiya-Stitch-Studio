@@ -195,7 +195,7 @@ it('locks delivered orders and auto-delivers when all pieces are delivered', asy
     await q(`select mark_item_delivered($1, true)`, [items[1].id])
     expect((await q(`select status from orders where id = $1`, [o.orderId]))[0].status).toBe('delivered')
     await expect(
-      q(`select update_order($1, '2026-12-03', '2026-12-10', 0, '', $2::jsonb, null)`, [o.orderId, JSON.stringify(twoItems(o))]),
+      q(`select update_order($1, '2026-12-03', '2026-12-10', 0, '', $2::jsonb, null, null, null)`, [o.orderId, JSON.stringify(twoItems(o))]),
     ).rejects.toThrow(/order_locked/)
   })
 })
@@ -225,7 +225,7 @@ it('edits an order: updates, adds and removes items, keeping snapshots that did 
       { id: shirtItem.id, person_id: o.personId, garment_type_id: o.shirt, qty: 3, rate_paise: 70000, values: { [o.chest]: { v: 33.5, loose: false } } },
       { person_id: o.personId, garment_type_id: o.pant, qty: 1, rate_paise: 120000, values: null },
     ]
-    await q(`select update_order($1, '2026-12-03', '2026-12-12', 5000, 'urgent', $2::jsonb, null)`, [o.orderId, JSON.stringify(items)])
+    await q(`select update_order($1, '2026-12-03', '2026-12-12', 5000, 'urgent', $2::jsonb, null, null, null)`, [o.orderId, JSON.stringify(items)])
     const rows = await q(`select id, item_name, qty, rate_paise, measurements from order_items where order_id = $1 order by sort_order`, [o.orderId])
     expect(rows).toHaveLength(2)
     expect(rows[0]).toMatchObject({ id: shirtItem.id, qty: 3, rate_paise: 70000 })
@@ -237,7 +237,7 @@ it('edits an order: updates, adds and removes items, keeping snapshots that did 
 
     // Changing the values re-snapshots that item (with today's labels) and saves a new set.
     items[0].values = { [o.chest]: { v: 34, loose: true } }
-    await q(`select update_order($1, '2026-12-03', '2026-12-12', 5000, 'urgent', $2::jsonb, null)`, [o.orderId, JSON.stringify(items.slice(0, 1))])
+    await q(`select update_order($1, '2026-12-03', '2026-12-12', 5000, 'urgent', $2::jsonb, null, null, null)`, [o.orderId, JSON.stringify(items.slice(0, 1))])
     const after = await q(`select measurements from order_items where order_id = $1`, [o.orderId])
     expect(after).toHaveLength(1)
     expect(after[0].measurements.fields[0]).toMatchObject({ label: 'Chest (round)', value: { v: 34, loose: true } })
@@ -342,7 +342,7 @@ it('sets, changes and clears the fixed total when an order is edited', async () 
     const [item] = await q(`select id from order_items where order_id = $1`, [o.orderId])
     const items = JSON.stringify([{ id: item.id, person_id: o.personId, garment_type_id: o.shirt, qty: 1, rate_paise: 80000, values: { [o.chest]: { v: 33.5, loose: false } } }])
     const edit = (fixed: number | null) =>
-      q(`select update_order($1, '2026-12-03', '2026-12-10', 0, '', $2::jsonb, $3)`, [o.orderId, items, fixed])
+      q(`select update_order($1, '2026-12-03', '2026-12-10', 0, '', $2::jsonb, $3, null, null)`, [o.orderId, items, fixed])
 
     await edit(300000)
     expect(await totals(q, o.orderId)).toMatchObject({ total_paise: 300000 })
