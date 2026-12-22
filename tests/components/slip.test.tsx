@@ -204,6 +204,8 @@ it('has a separate measurement sheet to print, only when there are measurements'
   // Pant has no measurements, so it has no block; no prices are on this sheet.
   expect(sheet).not.toHaveTextContent('Pant')
   expect(sheet).not.toHaveTextContent('₹')
+  // The karigar's sheet carries no delivery date (the bill does).
+  expect(sheet).not.toHaveTextContent('Delivery')
   expect(screen.queryByRole('region', { name: 'Slip' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Print' })).toBeInTheDocument()
 

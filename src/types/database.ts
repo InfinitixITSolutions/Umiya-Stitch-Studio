@@ -415,6 +415,9 @@ isOneToOne: false
               "order_id": string,"slip_no": number
             }[]
                            },
+"delete_order":
+{ Args: { "p_order_id": string }; Returns: undefined
+                           },
 "delete_payment":
 { Args: { "p_payment_id": string }; Returns: undefined
                            },

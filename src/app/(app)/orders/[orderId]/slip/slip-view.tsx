@@ -222,12 +222,9 @@ function MeasurementSheet({ ref, order, shop }: Props & { ref: Ref<HTMLElement> 
         <p className="mt-1 text-sm font-semibold tracking-wide uppercase">Measurements</p>
       </header>
 
-      <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 border-y border-black/30 py-3">
+      <div className="grid gap-y-1 border-y border-black/30 py-3">
         <p className="text-lg font-bold tabular-nums">{`Slip #${order.slipNo}`}</p>
-        <p className="text-right text-sm">
-          Delivery <span className="font-semibold whitespace-nowrap">{formatFullDay(order.deliveryDate)}</span>
-        </p>
-        <div className="col-span-2 min-w-0">
+        <div className="min-w-0">
           <p className="font-semibold wrap-anywhere">{names.join(', ')}</p>
           <p className="text-sm tabular-nums">{formatMobile(order.mobile)}</p>
         </div>

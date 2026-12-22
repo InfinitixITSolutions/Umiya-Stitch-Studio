@@ -14,8 +14,11 @@ const actions = vi.hoisted(() => ({
   markItemDeliveredAction: vi.fn(),
   addPaymentAction: vi.fn(),
   deletePaymentAction: vi.fn(),
+  deleteOrderAction: vi.fn(),
 }))
 vi.mock('@/app/(app)/orders/actions', () => actions)
+const router = vi.hoisted(() => ({ replace: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => router }))
 
 const ORDER = 'f0000000-0000-4000-8000-000000000001'
 const ITEM = 'f0000000-0000-4000-8000-000000000002'
@@ -225,7 +228,7 @@ describe('OrderMenu', () => {
   it('cancels an order only after asking, with a clear way to keep it', async () => {
     actions.setStatusAction.mockResolvedValue({ ok: true, data: null })
     const user = userEvent.setup()
-    render(<OrderMenu orderId={ORDER} slipNo={1750} paidPaise={100000} />)
+    render(<OrderMenu orderId={ORDER} slipNo={1750} paidPaise={100000} canCancel />)
 
     await user.click(screen.getByRole('button', { name: 'More' }))
     await user.click(await screen.findByRole('button', { name: 'Cancel order' }))
@@ -236,5 +239,46 @@ describe('OrderMenu', () => {
 
     await waitFor(() => expect(actions.setStatusAction).toHaveBeenCalledWith(ORDER, 'cancelled'))
     expect(toast.success).toHaveBeenCalledWith('Slip #1750 cancelled')
+  })
+
+  it('deletes an order for good only after asking, then goes back to the orders list', async () => {
+    actions.deleteOrderAction.mockResolvedValue({ ok: true, data: null })
+    const user = userEvent.setup()
+    render(<OrderMenu orderId={ORDER} slipNo={1750} paidPaise={100000} canCancel />)
+
+    await user.click(screen.getByRole('button', { name: 'More' }))
+    await user.click(await screen.findByRole('button', { name: 'Delete order' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Delete slip #1750?' })
+    expect(sheet).toHaveTextContent("This can't be undone")
+    expect(sheet).toHaveTextContent('₹1,000 of payments')
+    expect(actions.deleteOrderAction).not.toHaveBeenCalled()
+    await user.click(within(sheet).getByRole('button', { name: 'Delete order' }))
+
+    await waitFor(() => expect(actions.deleteOrderAction).toHaveBeenCalledWith(ORDER))
+    expect(toast.success).toHaveBeenCalledWith('Slip #1750 deleted')
+    expect(router.replace).toHaveBeenCalledWith('/orders')
+  })
+
+  it('keeps the order and says so when deleting fails', async () => {
+    actions.deleteOrderAction.mockResolvedValue({ ok: false, error: 'failed' })
+    const user = userEvent.setup()
+    render(<OrderMenu orderId={ORDER} slipNo={1750} paidPaise={0} canCancel />)
+
+    await user.click(screen.getByRole('button', { name: 'More' }))
+    await user.click(await screen.findByRole('button', { name: 'Delete order' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Delete slip #1750?' })
+    await user.click(within(sheet).getByRole('button', { name: 'Delete order' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  it('offers only Delete on a delivered or cancelled order', async () => {
+    const user = userEvent.setup()
+    render(<OrderMenu orderId={ORDER} slipNo={1750} paidPaise={0} canCancel={false} />)
+
+    await user.click(screen.getByRole('button', { name: 'More' }))
+    expect(await screen.findByRole('button', { name: 'Delete order' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel order' })).not.toBeInTheDocument()
   })
 })
