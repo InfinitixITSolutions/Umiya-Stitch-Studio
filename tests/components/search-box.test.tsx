@@ -62,6 +62,26 @@ it('debounces and shows rows', async () => {
   expect(screen.getByRole('link', { name: /Maitray Upadhyay/ })).toHaveAttribute('href', '/customers/a1?person=p1')
 })
 
+it('lists customers with the same name apart, each with its own mobile and links', async () => {
+  stubFetch(() => ({
+    results: [
+      row({ person_id: 'p1', account_id: 'a1', mobile: '9825012345', customer_no: 12 }),
+      row({ person_id: 'p2', account_id: 'a2', mobile: '9898034334', customer_no: 31 }),
+    ],
+  }))
+  const user = userEvent.setup()
+  render(<SearchBox />)
+
+  await user.type(screen.getByRole('searchbox'), 'mai')
+
+  const links = await screen.findAllByRole('link', { name: /Maitray Upadhyay/ })
+  expect(links).toHaveLength(2)
+  expect(links[0]).toHaveTextContent('98250 12345 · #12')
+  expect(links[0]).toHaveAttribute('href', '/customers/a1?person=p1')
+  expect(links[1]).toHaveTextContent('98980 34334 · #31')
+  expect(links[1]).toHaveAttribute('href', '/customers/a2?person=p2')
+})
+
 it('cancels the previous request when typing on', async () => {
   // The first request never answers; only the one for "mai" does.
   const { fetchMock, signals } = stubFetch((url) => (url.endsWith('q=mai') ? { results: [row()] } : null))

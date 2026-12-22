@@ -11,6 +11,8 @@ export const MAX_AMOUNT_PAISE = 999_999_999
 /** The most one order may come to (₹1 crore), well inside the database's totals. */
 export const MAX_ORDER_PAISE = 1_000_000_000
 export const MAX_QTY = 99
+/** Letters in the note on one item (a garment or an "Other" line). */
+export const MAX_ITEM_NOTE = 200
 
 /** How the shop prices an order: each item has a rate, or the whole order has one amount. */
 export const PRICING_MODES = ['item', 'total'] as const
@@ -67,7 +69,7 @@ export const orderItemSchema = z
     ratePaise: z.number({ error: ORDER_MESSAGES.rate }).int().min(0, ORDER_MESSAGES.rate).max(MAX_AMOUNT_PAISE, ORDER_MESSAGES.tooLarge),
     /** The measurements for this piece, or null when none were taken. */
     values: measurementValuesSchema.nullable(),
-    notes: z.string().trim().max(200),
+    notes: z.string().trim().max(MAX_ITEM_NOTE),
   })
   .superRefine((item, ctx) => {
     if (item.garmentTypeId === null && !item.itemName) {

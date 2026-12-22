@@ -1,6 +1,6 @@
 'use server'
 
-import { refresh } from 'next/cache'
+import { refresh, revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { fail, fieldErrorsByPath, ok, type ActionFailure, type ActionResult } from '@/lib/action-result'
 import { todayIso } from '@/lib/dates'
@@ -151,6 +151,24 @@ export async function setStatusAction(orderId: string, status: OrderStatus): Pro
   if (error) return orderPageFailure('set_order_status', error)
 
   refresh()
+  return ok(null)
+}
+
+/**
+ * Deletes an order for good, whatever its status: its items and payments go with it, the
+ * customer's saved measurements stay. Every page that lists orders is refreshed, because the
+ * order is on several of them (Home, Orders, the customer's page).
+ */
+export async function deleteOrderAction(orderId: string): Promise<ActionResult<null>> {
+  if (!uuid.safeParse(orderId).success) return fail('order_not_found')
+
+  const db = await getDb()
+  if (!(await getUserId(db))) return fail('logged_out')
+
+  const { error } = await db.rpc('delete_order', { p_order_id: orderId })
+  if (error) return orderPageFailure('delete_order', error)
+
+  revalidatePath('/', 'layout')
   return ok(null)
 }
 

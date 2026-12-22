@@ -59,7 +59,7 @@ async function Order({ params }: Pick<Props, 'params'>) {
         title={`Slip #${order.slipNo}`}
         subtitle={formatMobile(order.mobile)}
         backHref={`/customers/${order.accountId}`}
-        action={editable && <OrderMenu orderId={order.orderId} slipNo={order.slipNo} paidPaise={order.paidPaise} />}
+        action={<OrderMenu orderId={order.orderId} slipNo={order.slipNo} paidPaise={order.paidPaise} canCancel={editable} />}
       />
       <main className="grid grid-cols-1 gap-5 px-4 py-4">
         <div className="flex flex-wrap gap-x-4 gap-y-1">

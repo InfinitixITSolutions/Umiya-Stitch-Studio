@@ -261,6 +261,29 @@ it('audits deleted payments and allows overpayment', async () => {
   })
 })
 
+it('delete_order removes the order and what hangs on it, but keeps the customer\'s measurements', async () => {
+  await withUser({ member: true }, async (q) => {
+    const o = await newOrder(q, { advancePaise: 50000 })
+    // A payment deleted earlier left an audit row: it goes with the order.
+    const [{ add_payment: paymentId }] = await q(`select add_payment($1, 1000, 'upi', '2026-12-04', '')`, [o.orderId])
+    await q(`select delete_payment($1, $2)`, [paymentId, randomUUID()])
+    // Any status can be deleted, a delivered order too.
+    await q(`select set_order_status($1, 'delivered')`, [o.orderId])
+    expect(await q(`select 1 from measurement_sets where order_id = $1`, [o.orderId])).toHaveLength(1)
+
+    await q(`select delete_order($1)`, [o.orderId])
+
+    for (const table of ['orders', 'order_items', 'payments', 'payment_audit']) {
+      const column = table === 'orders' ? 'id' : 'order_id'
+      expect(await q(`select 1 from ${table} where ${column} = $1`, [o.orderId]), table).toHaveLength(0)
+    }
+    const kept = await q(`select order_id from measurement_sets where person_id = $1`, [o.personId])
+    expect(kept).toHaveLength(1)
+    expect(kept[0].order_id).toBeNull()
+    await expect(q(`select delete_order($1)`, [o.orderId])).rejects.toThrow(/order_not_found/)
+  })
+})
+
 it('slip start only moves forward', async () => {
   await withUser({ member: true }, async (q) => {
     await newOrder(q)

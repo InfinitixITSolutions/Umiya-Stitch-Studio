@@ -11,6 +11,7 @@ import { fromFormText, toFormText, type FieldDef, type GarmentDef, type StoredVa
 import {
   computeTotals,
   MAX_AMOUNT_PAISE,
+  MAX_ITEM_NOTE,
   MAX_ITEMS,
   MAX_QTY,
   ORDER_MESSAGES,
@@ -33,7 +34,7 @@ const draftItemSchema = z.object({
   itemName: z.string().max(80),
   qty: z.number().int().min(1).max(MAX_QTY),
   ratePaise: z.number().int().min(0).max(MAX_AMOUNT_PAISE).nullable(),
-  notes: z.string().max(200),
+  notes: z.string().max(MAX_ITEM_NOTE),
 })
 
 const draftSchema = z.object({

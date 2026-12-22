@@ -11,7 +11,7 @@ import { toAsciiDigits } from '@/lib/digits'
 import type { GarmentDef } from '@/lib/measurement-values'
 import { formatRupees } from '@/lib/money'
 import { itemDisplayName, type DraftItem, type FormErrors } from '@/lib/order-draft'
-import { MAX_QTY, type PricingMode } from '@/lib/order-schema'
+import { MAX_ITEM_NOTE, MAX_QTY, type PricingMode } from '@/lib/order-schema'
 import { cn } from '@/lib/utils'
 
 export type OrderPerson = { id: string; name: string }
@@ -241,6 +241,23 @@ function ItemLine({
           {`${item.qty} × ${formatRupees(item.ratePaise)} = ${formatRupees(item.qty * item.ratePaise)}`}
         </p>
       )}
+
+      <div className="grid gap-1.5">
+        <Label htmlFor={`${formId}-note-${item.key}`} className="text-base">
+          Note (optional)
+        </Label>
+        <Input
+          id={`${formId}-note-${item.key}`}
+          autoComplete="off"
+          autoCapitalize="sentences"
+          enterKeyHint="done"
+          maxLength={MAX_ITEM_NOTE}
+          placeholder="e.g. collar tight, loose fit"
+          value={item.notes}
+          onChange={(event) => onChange({ notes: event.target.value })}
+          className="text-lg"
+        />
+      </div>
     </div>
   )
 }

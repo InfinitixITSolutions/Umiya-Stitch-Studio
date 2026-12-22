@@ -157,6 +157,54 @@ it('tapping a garment again adds one more piece', async () => {
   expect(within(group('Shirt')).getByRole('textbox', { name: 'Quantity' })).toHaveValue('2')
 })
 
+it('lets every garment, and an Other line, carry a note', async () => {
+  actions.createOrderAction.mockReturnValue(new Promise(() => {}))
+  const user = userEvent.setup()
+  render(<OrderForm {...props} />)
+  await user.click(screen.getByRole('button', { name: 'Shirt' }))
+  await user.click(screen.getByRole('button', { name: 'Other' }))
+  await user.type(screen.getByRole('textbox', { name: 'Item name' }), 'Alteration')
+
+  const notes = screen.getAllByRole('textbox', { name: 'Note (optional)' })
+  expect(notes).toHaveLength(2)
+  await user.type(notes[0], 'Collar tight')
+  await user.type(notes[1], 'Take in the waist')
+
+  await user.click(screen.getByRole('button', { name: 'Next' }))
+  await user.click(screen.getByRole('button', { name: 'Next' }))
+  await user.click(screen.getByRole('button', { name: '+3 days' }))
+  await user.click(screen.getByRole('button', { name: 'Save order' }))
+  expect(actions.createOrderAction).toHaveBeenCalledWith(
+    expect.objectContaining({
+      items: [
+        expect.objectContaining({ garmentTypeId: SHIRT, notes: 'Collar tight' }),
+        expect.objectContaining({ garmentTypeId: null, itemName: 'Alteration', notes: 'Take in the waist' }),
+      ],
+    }),
+  )
+})
+
+it('shows the note of a garment when its order is edited', () => {
+  render(
+    <OrderForm
+      {...props}
+      mode="edit"
+      order={{
+        orderId: ORDER,
+        slipNo: 1750,
+        bookingDate: '2026-12-01',
+        deliveryDate: '2026-12-08',
+        adjustmentPaise: 0,
+        fixedTotalPaise: null,
+        notes: '',
+        paidPaise: 0,
+        items: [{ id: ITEM, personId: RAVI, garmentTypeId: PANT, itemName: 'Pant', qty: 1, ratePaise: 120000, notes: 'Waist loose' }],
+      }}
+    />,
+  )
+  expect(within(group('Pant')).getByRole('textbox', { name: 'Note (optional)' })).toHaveValue('Waist loose')
+})
+
 it('says when measurements were changed, and sends the new ones', async () => {
   actions.createOrderAction.mockReturnValue(new Promise(() => {}))
   const user = userEvent.setup()
