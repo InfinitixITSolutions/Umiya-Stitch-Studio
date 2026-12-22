@@ -101,6 +101,13 @@ async function Order({ params }: Pick<Props, 'params'>) {
           </dl>
         </div>
 
+        {order.tailorName && (
+          <dl className="flex items-baseline justify-between gap-3 rounded-xl border bg-card px-4 py-3">
+            <dt className="text-sm text-muted-foreground">Tailor</dt>
+            <dd className="min-w-0 text-right font-semibold wrap-anywhere">{order.tailorName}</dd>
+          </dl>
+        )}
+
         <section aria-label="Amount" className="flex items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
           <div className="grid min-w-0 gap-0.5">
             <p className="font-semibold tabular-nums">{isUnpriced(order.totalPaise) ? 'Amount not set yet' : `Total ${formatRupees(order.totalPaise)}`}</p>

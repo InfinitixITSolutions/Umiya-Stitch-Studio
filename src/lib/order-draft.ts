@@ -14,6 +14,7 @@ import {
   MAX_ITEM_NOTE,
   MAX_ITEMS,
   MAX_QTY,
+  MAX_TAILOR_NAME,
   ORDER_MESSAGES,
   PAYMENT_METHODS,
   PRICING_MODES,
@@ -54,6 +55,10 @@ const draftSchema = z.object({
   adjustmentPaise: z.number().int().min(0).max(MAX_AMOUNT_PAISE).nullable(),
   /** The one amount for the whole order (a shop that prices one total per order). Drafts saved before this existed have none. */
   totalPaise: z.number().int().min(0).max(MAX_AMOUNT_PAISE).nullable().default(null),
+  /** A tailor picked from the shop's list. Drafts saved before tailors existed have none. */
+  tailorId: z.guid().nullable().default(null),
+  /** A one-off tailor name typed under "Other": null when Other is not picked, '' while it is picked and still empty. */
+  tailorOther: z.string().max(MAX_TAILOR_NAME).nullable().default(null),
   advancePaise: z.number().int().min(0).max(MAX_AMOUNT_PAISE).nullable(),
   advanceMethod: z.enum(PAYMENT_METHODS),
   notes: z.string().max(500),
@@ -87,6 +92,8 @@ export function emptyDraft(accountId: string, pricing: PricingMode = 'item'): Or
     adjustment: 'discount',
     adjustmentPaise: null,
     totalPaise: null,
+    tailorId: null,
+    tailorOther: null,
     advancePaise: null,
     advanceMethod: 'cash',
     notes: '',
@@ -321,6 +328,9 @@ export function buildOrderInput(draft: OrderDraft, context: BuildContext): Order
     adjustmentPaise: oneTotal ? 0 : signedAdjustment(draft),
     // A blank total is kept as ₹0 (not set yet), so the order stays a one-total order.
     fixedTotalPaise: oneTotal ? (draft.totalPaise ?? 0) : null,
+    // A typed one-off name wins over a listed tailor, so what was typed is never dropped.
+    tailorId: draft.tailorOther === null ? draft.tailorId : null,
+    tailorName: draft.tailorOther === null ? null : draft.tailorOther.trim() || null,
     notes: draft.notes.trim(),
     items: draft.items.map((item) => {
       const common = {

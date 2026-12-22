@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { FieldType } from './measurement-values'
+import { MAX_TAILOR_NAME } from './order-schema'
 
 export const FIELD_TYPES = ['number', 'text', 'choice'] as const satisfies readonly FieldType[]
 
@@ -23,6 +24,9 @@ export const SETTINGS_MESSAGES = {
   garmentName: 'Enter the garment name',
   garmentNameLong: 'Keep the name under 40 letters',
   garmentNameTaken: 'There is already a garment with this name',
+  tailorName: 'Enter the tailor name',
+  tailorNameLong: `Keep the name under ${MAX_TAILOR_NAME} letters`,
+  tailorNameTaken: 'There is already a tailor with this name',
   label: 'Enter the label',
   labelLong: 'Keep the label under 40 letters',
   labelTaken: 'This garment already has a field with this label',
@@ -51,6 +55,12 @@ export const logoSchema = z
   .max(MAX_LOGO_CHARS, SETTINGS_MESSAGES.logo)
   .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, SETTINGS_MESSAGES.logo)
   .nullable()
+
+export const tailorNameSchema = z
+  .string()
+  .trim()
+  .min(1, SETTINGS_MESSAGES.tailorName)
+  .max(MAX_TAILOR_NAME, SETTINGS_MESSAGES.tailorNameLong)
 
 export const garmentNameSchema = z
   .string()

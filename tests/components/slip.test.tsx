@@ -47,6 +47,8 @@ function order(over: Partial<OrderDetail> = {}): OrderDetail {
     deliveryDate: '2026-12-10',
     adjustmentPaise: 0,
     fixedTotalPaise: null,
+    tailorId: null,
+    tailorName: null,
     notes: '',
     updatedAt: '2026-12-03T06:30:00Z',
     itemsPaise: 280000,
@@ -215,6 +217,16 @@ it('has a separate measurement sheet to print, only when there are measurements'
 
   render(<SlipView order={order()} shop={shop} />)
   expect(screen.queryByRole('button', { name: 'Measurements' })).not.toBeInTheDocument()
+})
+
+it('never shows the tailor, on the bill or on the measurement sheet', async () => {
+  const snapshot = { garment: 'Shirt', fields: [{ id: 'f1', label: 'Length', type: 'number' as const, value: { v: 28, loose: false } }] }
+  const user = userEvent.setup()
+  render(<SlipView order={order({ tailorId: 'e0000000-0000-4000-8000-0000000000a1', tailorName: 'Rafiq Tailor', items: [item({ snapshot })] })} shop={shop} />)
+
+  expect(screen.getByRole('region', { name: 'Slip' })).not.toHaveTextContent(/Rafiq|Tailor/)
+  await user.click(screen.getByRole('button', { name: 'Measurements' }))
+  expect(screen.getByRole('region', { name: 'Measurement sheet' })).not.toHaveTextContent(/Rafiq|Tailor/)
 })
 
 it('shows only the total, without rates or amounts, when the order has one total', () => {

@@ -42,8 +42,9 @@ import { cn } from '@/lib/utils'
 import { ItemsStep, type OrderPerson } from './items-step'
 import { measureCardPrefix, MeasureStep, type MeasureCard } from './measure-step'
 import { PaymentStep } from './payment-step'
+import type { OrderTailor } from './tailor-picker'
 
-export type { OrderPerson }
+export type { OrderPerson, OrderTailor }
 
 /** An open order, as the edit page starts from it. */
 export type EditableOrder = {
@@ -54,6 +55,10 @@ export type EditableOrder = {
   adjustmentPaise: number
   /** The one amount the whole order costs, or null when each item has its rate. */
   fixedTotalPaise: number | null
+  /** The listed tailor the order was given to, or null. */
+  tailorId: string | null
+  /** The tailor's name as booked (a listed tailor's, a one-off name, or a deleted tailor's); null for none. */
+  tailorName: string | null
   notes: string
   /** Payments already received (they are added on the order page, not here). */
   paidPaise: number
@@ -76,6 +81,8 @@ export type OrderFormProps = {
   /** The name of everyone a line may belong to, archived family members included. */
   personNames: Record<string, string>
   garments: GarmentDef[]
+  /** The shop's tailors (Settings), offered as chips on the last step. */
+  tailors: OrderTailor[]
   /** Where each measurement card starts, by groupKey: current measurements, or the order's own when editing. */
   baselines: Record<string, StoredValues>
   /** The family member garments are added for at first. */
@@ -114,10 +121,13 @@ function keepDraft(accountId: string, draft: OrderDraft) {
 }
 
 function startingDraft(
-  { mode, accountId, order }: OrderFormProps,
+  { mode, accountId, order, tailors }: OrderFormProps,
   pricing: PricingMode,
 ): { draft: OrderDraft; restored: boolean; notice: string | null } {
+  const listed = (tailorId: string | null) => (tailors.some((tailor) => tailor.id === tailorId) ? tailorId : null)
   if (mode === 'edit' && order) {
+    // A tailor deleted since the order was booked, or a one-off name, shows under Other.
+    const tailorId = listed(order.tailorId)
     return {
       restored: false,
       notice: null,
@@ -129,6 +139,8 @@ function startingDraft(
         adjustment: order.adjustmentPaise > 0 ? 'extra' : 'discount',
         adjustmentPaise: order.adjustmentPaise === 0 ? null : Math.abs(order.adjustmentPaise),
         totalPaise: order.fixedTotalPaise,
+        tailorId,
+        tailorOther: tailorId === null ? order.tailorName : null,
         notes: order.notes,
       },
     }
@@ -137,7 +149,8 @@ function startingDraft(
   if (saved && !isBlankDraft(saved)) {
     // The shop's setting may have changed since this was typed.
     const { draft, notice } = matchPricing(saved, pricing)
-    return { draft, restored: true, notice }
+    // The tailor may have been deleted in Settings since this was typed.
+    return { draft: { ...draft, tailorId: listed(draft.tailorId) }, restored: true, notice }
   }
   return { draft: emptyDraft(accountId, pricing), restored: false, notice: null }
 }
@@ -157,7 +170,7 @@ function stepOfError(key: string): OrderStep {
 }
 
 function OrderFormBody(props: OrderFormProps) {
-  const { mode, accountId, people, personNames, garments, baselines, initialPersonId, today, order } = props
+  const { mode, accountId, people, personNames, garments, tailors, baselines, initialPersonId, today, order } = props
   const pricing = props.pricing ?? 'item'
   const router = useRouter()
   const goBack = useGoBack(order ? `/orders/${order.orderId}` : `/customers/${accountId}`)
@@ -519,6 +532,7 @@ function OrderFormBody(props: OrderFormProps) {
             mode={mode}
             pricing={pricing}
             draft={draft}
+            tailors={tailors}
             today={today}
             lines={lines}
             totals={totals}

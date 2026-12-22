@@ -13,6 +13,8 @@ export const MAX_ORDER_PAISE = 1_000_000_000
 export const MAX_QTY = 99
 /** Letters in the note on one item (a garment or an "Other" line). */
 export const MAX_ITEM_NOTE = 200
+/** Letters in a tailor's name, in the shop's list and as a one-off name typed on an order. */
+export const MAX_TAILOR_NAME = 40
 
 /** How the shop prices an order: each item has a rate, or the whole order has one amount. */
 export const PRICING_MODES = ['item', 'total'] as const
@@ -35,6 +37,7 @@ export const ORDER_MESSAGES = {
   tooLarge: 'This total is too large. Check the rates.',
   amount: 'Enter the amount in rupees',
   notes: 'Keep notes under 500 letters',
+  tailorName: `Keep the tailor name under ${MAX_TAILOR_NAME} letters`,
   badValue: 'This value cannot be saved. Check it.',
 } as const
 
@@ -91,6 +94,10 @@ const orderFields = {
     .max(MAX_ORDER_PAISE, ORDER_MESSAGES.tooLarge)
     .nullable()
     .default(null),
+  /** A tailor from the shop's list; null when the order has none, or a one-off name instead. */
+  tailorId: z.guid().nullable().default(null),
+  /** A one-off tailor name typed on the order (it is not added to the list); null when a listed tailor was picked or none. */
+  tailorName: z.string().trim().max(MAX_TAILOR_NAME, ORDER_MESSAGES.tailorName).nullable().default(null),
   notes: z.string().trim().max(500, ORDER_MESSAGES.notes),
   items: z.array(orderItemSchema).min(1, ORDER_MESSAGES.noItems).max(MAX_ITEMS, ORDER_MESSAGES.tooManyItems),
 }
@@ -171,6 +178,7 @@ const SAVE_ERROR_MESSAGES = new Map<string, string>([
   ['unknown_garment', 'A garment on this order is no longer in use. Remove it, then save.'],
   ['unknown_field', 'Measurement fields changed in Settings. Reload the page, check the measurements, then save.'],
   ['item_not_in_order', 'This order was changed on another phone. Reload the page, then edit again.'],
+  ['unknown_tailor', 'This tailor was removed in Settings. Choose another tailor, then save.'],
   // The order page reloads itself after these, so it already shows what changed.
   ['bad_status_change', 'This order was changed on another phone. Check it and try again.'],
   ['item_not_found', 'This piece is no longer on the order.'],

@@ -128,6 +128,10 @@ export type OrderDetail = {
   adjustmentPaise: number
   /** The one amount the whole order costs; null when each item has its rate. */
   fixedTotalPaise: number | null
+  /** The listed tailor the order was given to; null for none, a one-off name, or a tailor since deleted. */
+  tailorId: string | null
+  /** The tailor's name as it was when the order was booked, listed or one-off; null when there is none. */
+  tailorName: string | null
   notes: string
   updatedAt: string
   itemsPaise: number
@@ -152,12 +156,14 @@ export async function getOrder(db: DB, orderId: string): Promise<OrderDetail | n
       delivery_date: string
       adjustment_paise: number
       fixed_total_paise: number | null
+      tailor_id: string | null
+      tailor_name: string | null
       notes: string
       updated_at: string
       mobile: string | null
     }>(
       `select o.id, o.slip_no, o.status, o.account_id, o.booking_date, o.delivery_date, o.adjustment_paise,
-              o.fixed_total_paise, o.notes, o.updated_at, a.mobile
+              o.fixed_total_paise, o.tailor_id, o.tailor_name, o.notes, o.updated_at, a.mobile
          from public.orders o left join public.accounts a on a.id = o.account_id
         where o.id = $1`,
       [orderId],
@@ -203,6 +209,8 @@ export async function getOrder(db: DB, orderId: string): Promise<OrderDetail | n
     deliveryDate: row.delivery_date,
     adjustmentPaise: row.adjustment_paise,
     fixedTotalPaise: row.fixed_total_paise,
+    tailorId: row.tailor_id,
+    tailorName: row.tailor_name,
     notes: row.notes,
     updatedAt: row.updated_at,
     itemsPaise: sums?.items_paise ?? 0,

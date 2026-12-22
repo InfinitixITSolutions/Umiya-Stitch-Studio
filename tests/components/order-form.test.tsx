@@ -20,6 +20,8 @@ const SHOULDER = 'd0000000-0000-4000-8000-000000000002'
 const WAIST = 'd0000000-0000-4000-8000-000000000003'
 const ORDER = 'f0000000-0000-4000-8000-000000000001'
 const ITEM = 'f0000000-0000-4000-8000-000000000002'
+const RAFIQ = 'e0000000-0000-4000-8000-0000000000a1'
+const SALIM = 'e0000000-0000-4000-8000-0000000000a2'
 
 const garments: GarmentDef[] = [
   {
@@ -42,6 +44,10 @@ const props: OrderFormProps = {
   baselines: { [groupKey(RAVI, SHIRT)]: { [CHEST]: { v: 33.5, loose: false } } },
   initialPersonId: RAVI,
   today: '2026-12-04',
+  tailors: [
+    { id: RAFIQ, name: 'Rafiq' },
+    { id: SALIM, name: 'Salim' },
+  ],
 }
 
 beforeEach(() => {
@@ -196,6 +202,8 @@ it('shows the note of a garment when its order is edited', () => {
         deliveryDate: '2026-12-08',
         adjustmentPaise: 0,
         fixedTotalPaise: null,
+        tailorId: null,
+        tailorName: null,
         notes: '',
         paidPaise: 0,
         items: [{ id: ITEM, personId: RAVI, garmentTypeId: PANT, itemName: 'Pant', qty: 1, ratePaise: 120000, notes: 'Waist loose' }],
@@ -261,6 +269,8 @@ it('edits an order without the advance, and saves the changes', async () => {
         deliveryDate: '2026-12-08',
         adjustmentPaise: 0,
         fixedTotalPaise: null,
+        tailorId: null,
+        tailorName: null,
         notes: '',
         paidPaise: 100000,
         items: [{ id: ITEM, personId: RAVI, garmentTypeId: PANT, itemName: 'Pant', qty: 1, ratePaise: 120000, notes: '' }],
@@ -286,6 +296,8 @@ it('edits an order without the advance, and saves the changes', async () => {
     deliveryDate: '2026-12-08',
     adjustmentPaise: 0,
     fixedTotalPaise: null,
+    tailorId: null,
+    tailorName: null,
     notes: '',
     items: [{ id: ITEM, personId: RAVI, garmentTypeId: PANT, itemName: null, qty: 1, ratePaise: 130000, values: { [WAIST]: { v: 32, loose: false } }, notes: '' }],
   })
@@ -371,6 +383,8 @@ describe('one total for the whole order', () => {
           deliveryDate: '2026-12-10',
           adjustmentPaise: 0,
           fixedTotalPaise: 250000,
+          tailorId: null,
+          tailorName: null,
           notes: '',
           paidPaise: 100000,
           items: [{ id: ITEM, personId: RAVI, garmentTypeId: SHIRT, itemName: 'Shirt', qty: 1, ratePaise: null, notes: '' }],
@@ -438,5 +452,132 @@ describe('a draft typed under the other pricing setting', () => {
     render(<OrderForm {...props} pricing="total" />)
     expect(await screen.findByText('Continuing your unsaved order')).toBeInTheDocument()
     expect(screen.queryByText(/one total per order|prices each item/)).not.toBeInTheDocument()
+  })
+})
+
+describe('the tailor of an order', () => {
+  const tailorGroup = () => screen.getByRole('group', { name: 'Tailor (optional)' })
+  const chip = (name: string) => within(tailorGroup()).getByRole('button', { name })
+  const lastCall = () => actions.createOrderAction.mock.calls.at(-1)?.[0]
+
+  async function reachLastStep(user: UserEvent, render_: () => void = () => render(<OrderForm {...props} />)) {
+    actions.createOrderAction.mockReturnValue(new Promise(() => {}))
+    render_()
+    await fillShirtOrder(user)
+  }
+
+  it('offers the shop\'s tailors as chips on the last step, none picked, and saves without one', async () => {
+    const user = userEvent.setup()
+    await reachLastStep(user)
+
+    expect(chip('Rafiq')).toHaveAttribute('aria-pressed', 'false')
+    expect(chip('Salim')).toHaveAttribute('aria-pressed', 'false')
+    expect(chip('Other')).toHaveAttribute('aria-pressed', 'false')
+    await user.click(screen.getByRole('button', { name: 'Save order' }))
+    expect(lastCall()).toMatchObject({ tailorId: null, tailorName: null })
+  })
+
+  it('sends the tailor that was picked, and lets a second tap take it back', async () => {
+    const user = userEvent.setup()
+    await reachLastStep(user)
+
+    await user.click(chip('Salim'))
+    expect(chip('Salim')).toHaveAttribute('aria-pressed', 'true')
+    await user.click(chip('Rafiq'))
+    expect(chip('Salim')).toHaveAttribute('aria-pressed', 'false')
+    expect(chip('Rafiq')).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: 'Save order' }))
+    expect(lastCall()).toMatchObject({ tailorId: RAFIQ, tailorName: null })
+
+    await user.click(chip('Rafiq'))
+    expect(chip('Rafiq')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('takes a one-off name under Other, and does not keep it in the list', async () => {
+    const user = userEvent.setup()
+    await reachLastStep(user)
+
+    expect(screen.queryByRole('textbox', { name: 'Tailor name' })).not.toBeInTheDocument()
+    await user.click(chip('Rafiq'))
+    await user.click(chip('Other'))
+    expect(chip('Rafiq')).toHaveAttribute('aria-pressed', 'false')
+    await user.type(screen.getByRole('textbox', { name: 'Tailor name' }), 'Visiting Karigar')
+    await user.click(screen.getByRole('button', { name: 'Save order' }))
+
+    expect(lastCall()).toMatchObject({ tailorId: null, tailorName: 'Visiting Karigar' })
+    // The list on the screen is still the shop's list.
+    expect(within(tailorGroup()).getAllByRole('button').map((button) => button.textContent)).toEqual(['Rafiq', 'Salim', 'Other'])
+  })
+
+  it('keeps the tailor in the unsaved draft', async () => {
+    const user = userEvent.setup()
+    await reachLastStep(user)
+    await user.click(chip('Salim'))
+
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(draftKey(ACCOUNT)) ?? 'null')).toMatchObject({ tailorId: SALIM, tailorOther: null }))
+  })
+
+  it('drops a draft\'s tailor who has since been deleted', async () => {
+    saveDraft(ACCOUNT, {
+      ...emptyDraft(ACCOUNT),
+      step: 3,
+      items: [{ key: 'k1', personId: RAVI, garmentTypeId: PANT, itemName: '', qty: 1, ratePaise: 120000, notes: '' }],
+      tailorId: 'e0000000-0000-4000-8000-0000000000ff',
+    })
+    render(<OrderForm {...props} />)
+
+    expect(await screen.findByText('Continuing your unsaved order')).toBeInTheDocument()
+    expect(within(tailorGroup()).queryAllByRole('button', { pressed: true })).toHaveLength(0)
+  })
+
+  it('asks for just a name when the shop has no tailors listed', async () => {
+    const user = userEvent.setup()
+    await reachLastStep(user, () => render(<OrderForm {...props} tailors={[]} />))
+
+    expect(screen.queryByRole('group', { name: 'Tailor (optional)' })).not.toBeInTheDocument()
+    await user.type(screen.getByRole('textbox', { name: 'Tailor name (optional)' }), 'Visiting Karigar')
+    await user.click(screen.getByRole('button', { name: 'Save order' }))
+    expect(lastCall()).toMatchObject({ tailorId: null, tailorName: 'Visiting Karigar' })
+  })
+
+  describe('when an order is edited', () => {
+    const order = {
+      orderId: ORDER,
+      slipNo: 1750,
+      bookingDate: '2026-12-01',
+      deliveryDate: '2026-12-08',
+      adjustmentPaise: 0,
+      fixedTotalPaise: null,
+      notes: '',
+      paidPaise: 0,
+      items: [{ id: ITEM, personId: RAVI, garmentTypeId: PANT, itemName: 'Pant', qty: 1, ratePaise: 120000, notes: '' }],
+    }
+
+    async function toLastStep(user: UserEvent, tailor: { tailorId: string | null; tailorName: string | null }) {
+      actions.updateOrderAction.mockReturnValue(new Promise(() => {}))
+      render(<OrderForm {...props} mode="edit" order={{ ...order, ...tailor }} baselines={{ [groupKey(RAVI, PANT)]: { [WAIST]: { v: 32, loose: false } } }} />)
+      await user.click(screen.getByRole('button', { name: 'Next' }))
+      await user.click(screen.getByRole('button', { name: 'Next' }))
+    }
+
+    it('shows the order\'s tailor picked, and saves a change of tailor', async () => {
+      const user = userEvent.setup()
+      await toLastStep(user, { tailorId: RAFIQ, tailorName: 'Rafiq' })
+
+      expect(chip('Rafiq')).toHaveAttribute('aria-pressed', 'true')
+      await user.click(chip('Salim'))
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
+      expect(actions.updateOrderAction).toHaveBeenCalledWith(ORDER, expect.objectContaining({ tailorId: SALIM, tailorName: null }))
+    })
+
+    it('shows a one-off name, or the name of a tailor deleted since, under Other', async () => {
+      const user = userEvent.setup()
+      await toLastStep(user, { tailorId: null, tailorName: 'Imran' })
+
+      expect(chip('Other')).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByRole('textbox', { name: 'Tailor name' })).toHaveValue('Imran')
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
+      expect(actions.updateOrderAction).toHaveBeenCalledWith(ORDER, expect.objectContaining({ tailorId: null, tailorName: 'Imran' }))
+    })
   })
 })
