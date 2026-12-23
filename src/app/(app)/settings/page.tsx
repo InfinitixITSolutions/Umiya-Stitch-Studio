@@ -7,6 +7,7 @@ import { getShopSettings, listSettingsGarments } from '@/server/settings'
 import { getDb } from '@/server/db'
 import { listTailors } from '@/server/tailors'
 import { BackupLine } from './backup-line'
+import { DownloadExcel } from './download-excel'
 import { GarmentList } from './garment-list'
 import { LogOut } from './log-out'
 import { ShopDetails } from './shop-details'
@@ -18,7 +19,7 @@ import { TailorList } from './tailor-list'
 
 export const metadata: Metadata = { title: 'Settings · Umiya Cutpiece' }
 
-/** The shop's details, slip numbers, garments and their measurements, tailors, the slip buttons, backup, and Log out. */
+/** The shop's details, slip numbers, garments and their measurements, tailors, the slip buttons, backup (with an Excel download), and Log out. */
 export default function SettingsPage() {
   return (
     <>
@@ -59,8 +60,9 @@ async function Settings() {
       <Section label="Slip print & share">
         <SlipToggles printEnabled={shop.printEnabled} shareEnabled={shop.shareEnabled} />
       </Section>
-      <Section label="Backup">
+      <Section label="Backup" hint="Download everything as an Excel file any time: one sheet each for customers, orders, payments and more.">
         <BackupLine last={shop.lastBackup} lastGood={shop.lastGoodBackup} now={new Date()} />
+        <DownloadExcel />
       </Section>
       <LogOut />
     </>
