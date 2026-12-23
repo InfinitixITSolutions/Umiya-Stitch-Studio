@@ -4,12 +4,19 @@ import { createCustomer, itemLine, randomCustomer } from './helpers'
 const next = (page: Page) => page.getByRole('button', { name: 'Next', exact: true }).click()
 const oneTotalSwitch = (page: Page) => page.getByRole('switch', { name: 'One total per order' })
 
+/** Clicks a switch and waits for the save to reach the server: the screen shows the new state before then. */
+async function flip(page: Page, toggle: ReturnType<typeof oneTotalSwitch>) {
+  const saved = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/settings')
+  await toggle.click()
+  await saved
+}
+
 async function setOneTotal(page: Page, on: boolean) {
   await page.goto('/settings')
   const toggle = oneTotalSwitch(page)
-  if ((await toggle.isChecked()) !== on) await toggle.click()
+  if ((await toggle.isChecked()) !== on) await flip(page, toggle)
   await expect(toggle).toBeChecked({ checked: on })
-  // The save has landed once a fresh load shows it.
+  // A fresh load shows what was saved.
   await page.reload()
   await expect(oneTotalSwitch(page)).toBeChecked({ checked: on })
 }
@@ -17,7 +24,7 @@ async function setOneTotal(page: Page, on: boolean) {
 async function setPrintSlip(page: Page, on: boolean) {
   await page.goto('/settings')
   const toggle = page.getByRole('switch', { name: 'Print slip' })
-  if ((await toggle.isChecked()) !== on) await toggle.click()
+  if ((await toggle.isChecked()) !== on) await flip(page, toggle)
   await expect(toggle).toBeChecked({ checked: on })
   await page.reload()
   await expect(page.getByRole('switch', { name: 'Print slip' })).toBeChecked({ checked: on })
