@@ -42,7 +42,7 @@ roll feeds a long blank tail.
 | Extra large | 14 pt | 28 pt | 1 per row | 1 per row |
 
 - Printed width: 72 mm on the 80 mm roll, 48 mm on the 58 mm roll. Other text grows with the text size.
-- Two per row: the label above its value. A value longer than 7 characters takes the whole row, so words are not split.
+- Two per row: the label above its value. A value longer than 7 characters (6 on the 58 mm roll) takes the whole row, so nothing is split.
   One per row: the label on the left, the value on the right.
 - All text and lines are solid black, since thermal printers print grey faintly.
 - The page is as long as the slip, so no blank tail.

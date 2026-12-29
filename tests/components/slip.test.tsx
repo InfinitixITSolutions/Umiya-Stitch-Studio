@@ -18,6 +18,8 @@ const shop: SlipSettings = {
   phone: '98898 34334',
   printEnabled: true,
   shareEnabled: true,
+  paper: 'a5',
+  textSize: 'large',
 }
 
 function item(over: Partial<OrderItemDetail> = {}): OrderItemDetail {
@@ -250,4 +252,127 @@ it('shows only the total, without rates or amounts, when the order has one total
   expect(slip()).toHaveTextContent('Total₹2,500')
   expect(slip()).toHaveTextContent('Paid₹1,000')
   expect(slip()).toHaveTextContent('Remaining₹1,500')
+})
+
+describe('on a thermal roll', () => {
+  const roll: SlipSettings = { ...shop, paper: '80mm' }
+  const pageStyle = () => [...document.querySelectorAll('style')].map((style) => style.textContent).join('')
+  const snapshot = {
+    garment: 'Shirt',
+    fields: [
+      { id: 'f1', label: 'Length', type: 'number' as const, value: { v: 28, loose: false } },
+      { id: 'f2', label: 'Chest', type: 'number' as const, value: { v: 40.25, loose: true } },
+      { id: 'f3', label: 'Collar', type: 'choice' as const, value: { c: 'Mandarin collar' } },
+    ],
+  }
+  async function openSheet(over: Partial<OrderDetail> = {}, settings = roll) {
+    const user = userEvent.setup()
+    render(<SlipView order={order({ items: [item({ snapshot })], ...over })} shop={settings} />)
+    await user.click(screen.getByRole('button', { name: 'Measurements' }))
+    return screen.getByRole('region', { name: 'Measurement sheet' })
+  }
+
+  it('makes the page the roll, and leaves A5 alone', () => {
+    const { unmount } = render(<SlipView order={order()} shop={roll} />)
+    expect(pageStyle()).toMatch(/size: 80mm \d+mm/)
+    unmount()
+
+    render(<SlipView order={order()} shop={shop} />)
+    expect(pageStyle()).toBe('@page { size: A5; margin: 8mm; }')
+  })
+
+  it('prints measurements large, two in a row, with a long one on a row of its own', async () => {
+    const sheet = await openSheet()
+
+    expect(within(sheet).getByText('40.25+')).toHaveStyle({ fontSize: '22pt' })
+    expect(within(sheet).getByText('Chest')).toHaveStyle({ fontSize: '12pt' })
+    expect(within(sheet).getByText('40.25+').closest('dl')).toHaveClass('grid-cols-2')
+    expect(within(sheet).getByText('40.25+').parentElement).not.toHaveClass('col-span-full')
+    expect(within(sheet).getByText('Mandarin collar').parentElement).toHaveClass('col-span-full')
+  })
+
+  it('prints one measurement in a row where two do not fit', async () => {
+    const sheet = await openSheet({}, { ...roll, paper: '58mm' })
+    expect(within(sheet).getByText('40.25+').closest('dl')).toHaveClass('grid-cols-1')
+  })
+
+  it('keeps a value on the right when it drops under its label, on the sheet and on the bill', async () => {
+    const sheet = await openSheet({}, { ...roll, paper: '58mm' })
+    expect(within(sheet).getByText('40.25+')).toHaveClass('ml-auto', 'text-right')
+    await userEvent.click(screen.getByRole('button', { name: 'Bill' }))
+    expect(within(slip()).getByText('₹1,600')).toHaveClass('ml-auto')
+    expect(within(slip()).getByText('₹2,800')).toHaveClass('ml-auto')
+  })
+
+  it('draws one line between the last piece and the notes', async () => {
+    const sheet = await openSheet({ notes: 'Trial on Friday' })
+    expect(within(sheet).getByText(/Trial on Friday/)).not.toHaveClass('border-t')
+  })
+
+  it('follows the text size of the shop', async () => {
+    const sheet = await openSheet({}, { ...roll, textSize: 'xlarge' })
+    expect(within(sheet).getByText('40.25+')).toHaveStyle({ fontSize: '28pt' })
+  })
+
+  it('names the person on each piece when there are several', async () => {
+    const sheet = await openSheet({
+      items: [item({ snapshot }), item({ id: 'i2', personId: 'p2', personName: 'Meera Patel', name: 'Kurta', qty: 1, snapshot })],
+    })
+    expect(sheet).toHaveTextContent('Shirt ×2 · Ravi Patel')
+    expect(sheet).toHaveTextContent('Kurta · Meera Patel')
+  })
+
+  it('prints nothing in grey: a thermal head has only black', async () => {
+    const sheet = await openSheet()
+    expect(sheet.outerHTML).not.toMatch(/black\/|muted|gray|opacity/)
+    await userEvent.click(screen.getByRole('button', { name: 'Bill' }))
+    expect(slip().outerHTML).not.toMatch(/black\/|muted|gray|opacity/)
+  })
+
+  it('says on the bill what the A5 bill says', () => {
+    render(
+      <SlipView
+        order={order({
+          adjustmentPaise: -10000,
+          totalPaise: 270000,
+          paidPaise: 300000,
+          balancePaise: -30000,
+          notes: 'Urgent',
+          items: [item({ notes: 'Slim fit' }), item({ id: 'i2', personId: 'p2', personName: 'Meera Patel', name: 'Kurta', qty: 1 })],
+        })}
+        shop={roll}
+      />,
+    )
+
+    expect(slip()).toHaveTextContent('Slip #1745')
+    expect(slip()).toHaveTextContent('Booked Thu, 3 Dec 2026')
+    expect(slip()).toHaveTextContent('Delivery Thu, 10 Dec 2026')
+    expect(slip()).toHaveTextContent('98250 12345')
+    expect(slip()).toHaveTextContent(/Shirt\s*Ravi Patel · Slim fit\s*2 × ₹800\s*₹1,600/)
+    expect(slip()).toHaveTextContent(/Kurta\s*Meera Patel\s*1 × ₹800\s*₹800/)
+    expect(slip()).toHaveTextContent('Items₹2,800')
+    expect(slip()).toHaveTextContent('Discount−₹100')
+    expect(slip()).toHaveTextContent('Total₹2,700')
+    expect(slip()).toHaveTextContent('Refund due₹300')
+    expect(slip()).toHaveTextContent('Notes: Urgent')
+  })
+
+  it('shows only the quantity of a piece without a rate, and says when the total is not set', () => {
+    render(
+      <SlipView
+        order={order({ itemsPaise: 0, totalPaise: 0, paidPaise: 0, balancePaise: 0, items: [item({ ratePaise: 0 })] })}
+        shop={roll}
+      />,
+    )
+    expect(slip()).toHaveTextContent('Qty 2')
+    expect(slip()).toHaveTextContent('TotalTo be confirmed')
+    expect(slip()).not.toHaveTextContent('Paid in full')
+  })
+
+  it('adds the measurements to the bill when asked', async () => {
+    const user = userEvent.setup()
+    render(<SlipView order={order({ items: [item({ snapshot })] })} shop={roll} />)
+    await user.click(screen.getByRole('checkbox', { name: 'Include measurements' }))
+    expect(slip()).toHaveTextContent('Length 28 · Chest 40.25+ · Collar Mandarin collar')
+  })
 })

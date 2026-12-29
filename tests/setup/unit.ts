@@ -21,6 +21,15 @@ if (typeof window !== 'undefined' && !window.matchMedia) {
     }) as MediaQueryList
 }
 
+// jsdom has no layout, so nothing ever resizes; the roll slip watches its own height.
+if (typeof window !== 'undefined' && !window.ResizeObserver) {
+  window.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
+
 // jsdom does not scroll; the order form scrolls to the top when the step changes.
 if (typeof window !== 'undefined') {
   window.scrollTo = () => {}

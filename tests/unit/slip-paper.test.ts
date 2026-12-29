@@ -34,6 +34,9 @@ it('puts two measurements in a row only where they fit', () => {
 })
 
 it('gives a long value the whole row', () => {
-  expect(takesWholeRow('140.25+')).toBe(false)
-  expect(takesWholeRow('Mandarin collar')).toBe(true)
+  expect(takesWholeRow('80mm', '140.25+')).toBe(false)
+  expect(takesWholeRow('80mm', 'Mandarin collar')).toBe(true)
+  // Half of the narrow roll is too small for it: the "+" would drop to the next line.
+  expect(takesWholeRow('58mm', '140.25+')).toBe(true)
+  expect(takesWholeRow('58mm', '40.25+')).toBe(false)
 })

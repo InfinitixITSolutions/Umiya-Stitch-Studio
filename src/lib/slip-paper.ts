@@ -29,9 +29,9 @@ export function valuesPerRow(paper: RollPaper, size: SlipTextSize): 1 | 2 {
   return size === 'large' && paper === '80mm' ? 2 : 1
 }
 
-/** Half a row holds a number like "140.25+". Anything longer gets the row, so no word is split. */
-export function takesWholeRow(shown: string): boolean {
-  return shown.length > 7
+/** Half a row holds "140.25+" on the wide roll and "40.25+" on the narrow one. Anything longer gets the row, so nothing is split. */
+export function takesWholeRow(paper: RollPaper, shown: string): boolean {
+  return shown.length > (paper === '80mm' ? 7 : 6)
 }
 
 const MM_PER_PX = 25.4 / 96

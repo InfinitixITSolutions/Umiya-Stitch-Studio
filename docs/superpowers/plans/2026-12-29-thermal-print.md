@@ -49,13 +49,13 @@ export const PRINTED_WIDTH_MM: Record<RollPaper, number>            // 72, 48
 export type RollText = { label: number; value: number; body: number; title: number } // pt
 export const ROLL_TEXT: Record<SlipTextSize, RollText>
 export function valuesPerRow(paper: RollPaper, size: SlipTextSize): 1 | 2
-export function takesWholeRow(shown: string): boolean               // longer than 7 characters
+export function takesWholeRow(paper: RollPaper, shown: string): boolean // longer than 7 characters, 6 on 58 mm
 export function pageRule(paper: SlipPaper, heightPx: number): string
 // SlipSettings gains: paper: SlipPaper; textSize: SlipTextSize
 // actions: setSlipPaperAction(paper), setSlipTextSizeAction(size): Promise<ActionResult<null>>
 ```
 
-- [ ] **Step 1: Failing tests.** `pageRule('a5', 500)` is `@page { size: A5; margin: 8mm; }`; an 80 mm page is 80 mm wide with 4 mm sides and long enough for the slip plus its margins; a 40 px slip gives a page longer than 80 mm; the six `valuesPerRow` answers of the spec table; `takesWholeRow('140.25+')` false, `takesWholeRow('Mandarin collar')` true. Database: a new shop has `a5` and `large`; `slip_paper = '70mm'` is refused.
+- [ ] **Step 1: Failing tests.** `pageRule('a5', 500)` is `@page { size: A5; margin: 8mm; }`; an 80 mm page is 80 mm wide with 4 mm sides and long enough for the slip plus its margins; a 40 px slip gives a page longer than 80 mm; the six `valuesPerRow` answers of the spec table; `takesWholeRow` is false for `140.25+` on 80 mm and true on 58 mm, and true for `Mandarin collar`. Database: a new shop has `a5` and `large`; `slip_paper = '70mm'` is refused.
 - [ ] **Step 2: Run them, see them fail.**
 - [ ] **Step 3: Implement.** Columns `slip_paper text not null default 'a5'` and `slip_text_size text not null default 'large'`, each with a check.
 - [ ] **Step 4: Tests pass. Commit.**
