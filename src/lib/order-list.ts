@@ -10,8 +10,9 @@ export type ListedOrder = {
   bookingDate: string
   deliveryDate: string
   status: OrderStatus
-  /** What is still to be paid; negative when a refund is due. */
-  balancePaise: number
+  /** 0 while no price is set. */
+  totalPaise: number
+  paidPaise: number
 }
 
 export const ORDER_FILTERS = ['all', 'open', 'delivered', 'cancelled'] as const

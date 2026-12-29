@@ -16,27 +16,24 @@ export function balanceText(totalPaise: number, paidPaise: number): string {
   return 'Paid'
 }
 
-type Props = { className?: string } & (
-  | { totalPaise: number; paidPaise: number }
-  /** Total minus paid, when only that is known (negative means a refund is due). */
-  | { balancePaise: number }
-)
+type Props = { className?: string; totalPaise: number; paidPaise: number }
 
-/** What is left to pay on an order: amber while money is due, green when paid, red when the shop owes a refund. */
-export function BalanceBadge(props: Props) {
-  const [total, paid] = 'balancePaise' in props ? [props.balancePaise, 0] : [props.totalPaise, props.paidPaise]
-  // With a total, "Paid" and "Refund due" are real; with no rates yet there is nothing to settle.
-  const unpriced = 'totalPaise' in props && isUnpriced(props.totalPaise)
-  const { kind } = balanceLabel(total, paid)
+/**
+ * What is left to pay on an order: amber while money is due, green when paid, red when the shop owes a refund.
+ * It takes the total and not only the balance: with no price yet, a balance of 0 does not mean "Paid".
+ */
+export function BalanceBadge({ totalPaise, paidPaise, className }: Props) {
+  const unpriced = isUnpriced(totalPaise)
+  const { kind } = balanceLabel(totalPaise, paidPaise)
   return (
     <span
       className={cn(
         'inline-flex h-7 shrink-0 items-center rounded-full px-2.5 text-sm font-semibold whitespace-nowrap tabular-nums',
         TONE[unpriced ? 'unpriced' : kind],
-        props.className,
+        className,
       )}
     >
-      {unpriced ? 'Amount not set' : balanceText(total, paid)}
+      {unpriced ? 'Amount not set' : balanceText(totalPaise, paidPaise)}
     </span>
   )
 }
