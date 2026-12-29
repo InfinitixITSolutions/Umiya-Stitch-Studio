@@ -77,3 +77,17 @@ it("changes a field's type only while no saved measurements use it", async () =>
     expect(fields.find((field) => field.id === fit)).toMatchObject({ field_type: 'choice', choices: ['Slim', 'Regular'] })
   })
 })
+
+it('prints on A5 with large text until the shop picks something else, and takes only the papers it knows', async () => {
+  await withUser({ member: true }, async (q) => {
+    const [row] = await q(`select column_name, column_default from information_schema.columns
+      where table_name = 'shop_settings' and column_name = 'slip_paper'`)
+    expect(row?.column_default).toContain('a5')
+    const [size] = await q(`select column_default from information_schema.columns
+      where table_name = 'shop_settings' and column_name = 'slip_text_size'`)
+    expect(size?.column_default).toContain('large')
+    await q(`update shop_settings set slip_paper = '80mm', slip_text_size = 'xlarge'`)
+    await expect(q(`update shop_settings set slip_paper = '70mm'`)).rejects.toThrow(/check/)
+    await expect(q(`update shop_settings set slip_text_size = 'huge'`)).rejects.toThrow(/check/)
+  })
+})

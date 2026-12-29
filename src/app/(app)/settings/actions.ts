@@ -23,6 +23,7 @@ import {
   type FieldInput,
   type ShopInput,
 } from '@/lib/settings-schema'
+import { SLIP_PAPERS, SLIP_TEXT_SIZES, type SlipPaper, type SlipTextSize } from '@/lib/slip-paper'
 import { getDb, getUserId, type DB } from '@/server/db'
 
 const CHECK = 'Check the highlighted fields.'
@@ -299,6 +300,32 @@ export async function setToggleAction(key: 'print_enabled' | 'share_enabled', on
     [on],
   )
   if (error || data.length === 0) return notSaved(`set ${parsedKey.data}`, error)
+  refresh()
+  return ok(null)
+}
+
+/** The paper every slip prints on: A5, or the thermal printer's roll. */
+export async function setSlipPaperAction(paper: SlipPaper): Promise<ActionResult<null>> {
+  return savePrintChoice('slip_paper', z.enum(SLIP_PAPERS).safeParse(paper).data)
+}
+
+/** How large the text is on a thermal roll. */
+export async function setSlipTextSizeAction(size: SlipTextSize): Promise<ActionResult<null>> {
+  return savePrintChoice('slip_text_size', z.enum(SLIP_TEXT_SIZES).safeParse(size).data)
+}
+
+/** `choice` is undefined when it was not one of the values the setting takes. */
+async function savePrintChoice(column: 'slip_paper' | 'slip_text_size', choice: string | undefined): Promise<ActionResult<null>> {
+  if (choice === undefined) return fail(NOT_SAVED_MESSAGE)
+  const db = await signedIn()
+  if (!db) return fail(LOGGED_OUT_MESSAGE)
+
+  // `column` is one of the two names in the type above, never from the visitor.
+  const { data, error } = await db.attempt(
+    `update public.shop_settings set ${column} = $1, updated_at = now() where id = 1 returning id`,
+    [choice],
+  )
+  if (error || data.length === 0) return notSaved(`set ${column}`, error)
   refresh()
   return ok(null)
 }
