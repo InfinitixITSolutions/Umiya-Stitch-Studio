@@ -1,7 +1,7 @@
 import { normalizeMobile, formatMobile } from '@/lib/mobile'
 import { formatRupees, rupeesToPaise, balanceLabel } from '@/lib/money'
 import { classifyQuery } from '@/lib/query'
-import { formatDay, deliveryTone, relativeDay } from '@/lib/dates'
+import { formatDate, formatDay, deliveryTone, relativeDay } from '@/lib/dates'
 
 it.each([
   ['9825012345', '9825012345'], ['+91 98250 12345', '9825012345'],
@@ -29,6 +29,7 @@ it.each([
   ['   ', { kind: 'empty', value: '' }],
 ])('classifyQuery(%s)', (q, o) => expect(classifyQuery(q)).toEqual(o))
 
+it('formatDate always has the year', () => expect(formatDate('2026-12-05')).toBe('5 Dec 2026'))
 it('formatDay', () => expect(formatDay('2026-12-10')).toBe('Thu, 10 Dec'))
 it.each([['2026-12-02', 'overdue'], ['2026-12-03', 'today'], ['2026-12-05', 'soon'], ['2026-12-06', 'later']])(
   'deliveryTone(%s)', (d, t) => expect(deliveryTone(d, '2026-12-03')).toBe(t))

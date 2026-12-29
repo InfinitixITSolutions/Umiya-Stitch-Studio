@@ -5,8 +5,8 @@ import { XLSX_MIME } from './run'
 /** What a download needs, passed in so tests can stand in for the login and the database. */
 export type ExcelDownloadDeps = {
   signedIn: () => Promise<boolean>
-  /** The same spreadsheet the weekly Drive backup uploads: every table, one sheet each. */
-  exportAll: () => Promise<{ xlsx: Buffer }>
+  /** The same Excel the weekly Drive backup uploads: one sheet, a row per order. */
+  exportSheet: () => Promise<Buffer>
   /** The shop's date, for the file name. */
   today?: () => string
 }
@@ -20,7 +20,7 @@ export async function handleExcelDownload(deps: ExcelDownloadDeps): Promise<Resp
   if (!(await deps.signedIn())) return Response.json({ error: 'signed_out' }, { status: 401, headers })
 
   try {
-    const { xlsx } = await deps.exportAll()
+    const xlsx = await deps.exportSheet()
     return new Response(new Uint8Array(xlsx), {
       headers: {
         ...headers,

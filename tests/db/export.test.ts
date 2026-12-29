@@ -1,10 +1,10 @@
 import ExcelJS from 'exceljs'
-import { BACKUP_TABLES, exportAll } from '@/server/backup/export'
+import { BACKUP_TABLES, exportJson, exportSheet } from '@/server/backup/export'
 import { createServiceDb } from '@/server/db'
 import { asOwner } from './helpers'
 
-it('exports every backup table', async () => {
-  const { json, xlsx, counts } = await exportAll(createServiceDb())
+it('exports every backup table as JSON', async () => {
+  const { json, counts } = await exportJson(createServiceDb())
 
   expect(Object.keys(counts).sort()).toEqual([...BACKUP_TABLES].sort())
   expect(counts.garment_types).toBeGreaterThanOrEqual(8)
@@ -21,11 +21,17 @@ it('exports every backup table', async () => {
   const parsed = JSON.parse(json) as { exported_at: string; tables: Record<string, unknown[]> }
   expect(Date.parse(parsed.exported_at)).not.toBeNaN()
   for (const table of BACKUP_TABLES) expect(parsed.tables[table]).toHaveLength(counts[table])
+}, 60_000)
 
+it('exports one Excel sheet with a row for every order', async () => {
   const workbook = new ExcelJS.Workbook()
-  await workbook.xlsx.load(xlsx as unknown as ArrayBuffer)
-  expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual([...BACKUP_TABLES])
-  const garments = workbook.getWorksheet('garment_types')!
-  expect(garments.getRow(1).values).toEqual(expect.arrayContaining(['id', 'name', 'sort_order']))
-  expect(garments.rowCount).toBe(counts.garment_types + 1)
+  await workbook.xlsx.load((await exportSheet(createServiceDb())) as unknown as ArrayBuffer)
+
+  expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['Orders'])
+  const slips: unknown[] = []
+  workbook.worksheets[0].getColumn(1).eachCell((cell, row) => {
+    if (row > 3) slips.push(cell.value)
+  })
+  const orders = await asOwner((q) => q<{ slip_no: number }>('select slip_no from public.orders order by slip_no desc'))
+  expect(slips.filter((slip) => slip !== null)).toEqual(orders.map((order) => order.slip_no))
 }, 60_000)
