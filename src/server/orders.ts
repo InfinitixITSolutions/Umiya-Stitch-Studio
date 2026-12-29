@@ -14,7 +14,9 @@ export type DueOrder = {
   names: string[]
   deliveryDate: string
   status: 'booked' | 'ready'
-  balancePaise: number
+  /** 0 while no price is set. */
+  totalPaise: number
+  paidPaise: number
 }
 
 /** Orders not yet delivered or cancelled, soonest delivery first. */
@@ -27,10 +29,13 @@ export async function listDueOrders(db: DB): Promise<DueOrder[]> {
     names: string[] | null
     delivery_date: string
     status: string
-    balance_paise: number | null
+    total_paise: number | null
+    paid_paise: number | null
   }>(
-    `select order_id, slip_no, account_id, mobile, names, delivery_date, status, balance_paise
-       from public.due_orders order by delivery_date, slip_no`,
+    `select d.order_id, d.slip_no, d.account_id, d.mobile, d.names, d.delivery_date, d.status, t.total_paise, t.paid_paise
+       from public.due_orders d
+       join public.order_totals t on t.order_id = d.order_id
+      order by d.delivery_date, d.slip_no`,
   )
 
   return rows.map((row) => ({
@@ -41,7 +46,8 @@ export async function listDueOrders(db: DB): Promise<DueOrder[]> {
     names: row.names ?? [],
     deliveryDate: row.delivery_date,
     status: row.status === 'ready' ? 'ready' : 'booked',
-    balancePaise: row.balance_paise ?? 0,
+    totalPaise: row.total_paise ?? 0,
+    paidPaise: row.paid_paise ?? 0,
   }))
 }
 
@@ -59,13 +65,14 @@ export async function listOrders(db: DB, filter: OrderFilter, limit: number): Pr
     booking_date: string
     delivery_date: string
     status: OrderStatus
-    balance_paise: number | null
+    total_paise: number | null
+    paid_paise: number | null
   }>(
     `select o.id as order_id, o.slip_no, o.account_id, a.mobile,
             (select array_agg(distinct p.name order by p.name)
                from public.order_items oi join public.people p on p.id = oi.person_id
               where oi.order_id = o.id) as names,
-            o.booking_date, o.delivery_date, o.status, t.balance_paise
+            o.booking_date, o.delivery_date, o.status, t.total_paise, t.paid_paise
        from public.orders o
        join public.accounts a on a.id = o.account_id
        join public.order_totals t on t.order_id = o.id
@@ -86,7 +93,8 @@ export async function listOrders(db: DB, filter: OrderFilter, limit: number): Pr
       bookingDate: row.booking_date,
       deliveryDate: row.delivery_date,
       status: row.status,
-      balancePaise: row.balance_paise ?? 0,
+      totalPaise: row.total_paise ?? 0,
+      paidPaise: row.paid_paise ?? 0,
     })),
     hasMore: rows.length > limit,
   }

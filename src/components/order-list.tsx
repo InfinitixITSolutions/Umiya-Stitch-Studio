@@ -103,7 +103,7 @@ function OrderRow({ order }: { order: ListedOrder }) {
           <span className="truncate">{open ? `Due ${formatShortDate(order.deliveryDate)}` : `Booked ${formatShortDate(order.bookingDate)}`}</span>
         </p>
       </div>
-      {order.status !== 'cancelled' && <BalanceBadge balancePaise={order.balancePaise} />}
+      {order.status !== 'cancelled' && <BalanceBadge totalPaise={order.totalPaise} paidPaise={order.paidPaise} />}
       <ChevronRightIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
     </Link>
   )

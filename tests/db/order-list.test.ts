@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DB } from '@/server/db'
-import { listOrders } from '@/server/orders'
+import { listDueOrders, listOrders } from '@/server/orders'
 import { withUser, type Q } from './helpers'
 
 // The dev database keeps rows created by e2e runs, so every test uses its own random names and numbers.
@@ -16,12 +16,12 @@ async function customer(q: Q, name: string) {
   return { accountId: c.account_id as string, personId: c.person_id as string }
 }
 
-async function order(q: Q, who: { accountId: string; personId: string }, rate = 50000) {
+async function order(q: Q, who: { accountId: string; personId: string }, rate = 50000, advance = 0) {
   const [{ id: shirt }] = await q(`select id from garment_types where name = 'Shirt'`)
   const items = [{ person_id: who.personId, garment_type_id: shirt, qty: 1, rate_paise: rate, values: null }]
   const [o] = await q(
-    `select * from create_order($1, $2, '2026-12-03', '2026-12-10', 0, '', $3::jsonb, 0, 'cash', null)`,
-    [randomUUID(), who.accountId, JSON.stringify(items)],
+    `select * from create_order($1, $2, '2026-12-03', '2026-12-10', 0, '', $3::jsonb, $4, 'cash', null)`,
+    [randomUUID(), who.accountId, JSON.stringify(items), advance],
   )
   return { orderId: o.order_id as string, slipNo: o.slip_no as number }
 }
@@ -91,9 +91,21 @@ describe('listOrders', () => {
         bookingDate: '2026-12-03',
         deliveryDate: '2026-12-10',
         status: 'delivered',
-        balancePaise: 50000,
+        totalPaise: 50000,
+        paidPaise: 0,
       })
       expect(row?.mobile).toMatch(/^\d{10}$/)
+    })
+  })
+
+  it('gives the total and what was paid, so an order with no price is not taken for a paid one', async () => {
+    await withUser({ member: true }, async (q) => {
+      const who = await customer(q, `Unpriced ${token()}`)
+      const o = await order(q, who, 0, 50000)
+      const db = dbOver(q)
+
+      expect((await listOrders(db, 'all', 1500)).orders.find((r) => r.orderId === o.orderId)).toMatchObject({ totalPaise: 0, paidPaise: 50000 })
+      expect((await listDueOrders(db)).find((r) => r.orderId === o.orderId)).toMatchObject({ totalPaise: 0, paidPaise: 50000 })
     })
   })
 

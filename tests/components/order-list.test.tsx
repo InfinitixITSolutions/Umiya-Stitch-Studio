@@ -13,7 +13,8 @@ function order(over: Partial<ListedOrder> = {}): ListedOrder {
     bookingDate: '2026-12-03',
     deliveryDate: '2026-12-10',
     status: 'booked',
-    balancePaise: 50000,
+    totalPaise: 50000,
+    paidPaise: 0,
     ...over,
   }
 }
@@ -23,7 +24,7 @@ const show = (props: Partial<React.ComponentProps<typeof OrderList>> = {}) =>
 
 describe('OrderList rows', () => {
   it('links each order to its page, with slip number, customer and what is left to pay', () => {
-    show({ orders: [order(), order({ orderId: 'o-2', slipNo: 1746, names: ['Dhairya Kotadiya', 'Son Name'], status: 'ready', balancePaise: 0 })] })
+    show({ orders: [order(), order({ orderId: 'o-2', slipNo: 1746, names: ['Dhairya Kotadiya', 'Son Name'], status: 'ready', paidPaise: 50000 })] })
 
     const rows = within(screen.getByRole('list', { name: 'Orders' })).getAllByRole('link')
     expect(rows).toHaveLength(2)
@@ -72,11 +73,25 @@ describe('OrderList rows', () => {
   })
 
   it('leaves the amount off a cancelled order', () => {
-    show({ orders: [order({ status: 'cancelled', balancePaise: 50000 })] })
+    show({ orders: [order({ status: 'cancelled' })] })
     const row = within(screen.getByRole('list', { name: 'Orders' })).getByRole('link')
     expect(row).toHaveTextContent('Cancelled')
     expect(row).not.toHaveTextContent('due')
     expect(row).not.toHaveTextContent('Paid')
+  })
+
+  it('says the amount is not set on an order with no price, not that it is paid', () => {
+    show({ orders: [order({ totalPaise: 0, paidPaise: 0 })] })
+    const row = within(screen.getByRole('list', { name: 'Orders' })).getByRole('link')
+    expect(row).toHaveTextContent('Amount not set')
+    expect(row).not.toHaveTextContent('Paid')
+  })
+
+  it('does not call an advance on an order with no price a refund', () => {
+    show({ orders: [order({ totalPaise: 0, paidPaise: 50000 })] })
+    const row = within(screen.getByRole('list', { name: 'Orders' })).getByRole('link')
+    expect(row).toHaveTextContent('Amount not set')
+    expect(row).not.toHaveTextContent('Refund due')
   })
 
   it('has a name to show even when an order has no people on it', () => {

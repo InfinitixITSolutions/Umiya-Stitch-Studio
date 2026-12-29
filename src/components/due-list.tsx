@@ -51,7 +51,7 @@ export async function DueList() {
                       {order.status === 'ready' && <span className="text-green-700"> · Ready</span>}
                     </p>
                   </div>
-                  <BalanceBadge balancePaise={order.balancePaise} />
+                  <BalanceBadge totalPaise={order.totalPaise} paidPaise={order.paidPaise} />
                   <ChevronRightIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
                 </Link>
               </li>
