@@ -1,10 +1,15 @@
 import 'server-only'
+import { EXCEL_NOT_SAVED } from '@/lib/backup-status'
 import type { FieldType } from '@/lib/measurement-values'
 import type { PricingMode } from '@/lib/order-schema'
 import { isUuid } from '@/server/customers'
 import type { DB } from '@/server/db'
 
-type BackupRun = { ran_at: string; ok: boolean }
+/** excelSaved: whether this run put the Excel in Drive too. A run is ok with only the JSON, which a restore needs. */
+type BackupRun = { ran_at: string; ok: boolean; excelSaved: boolean }
+type BackupRow = { ran_at: string; ok: boolean; error: string | null }
+
+const toBackupRun = ({ ran_at, ok, error }: BackupRow): BackupRun => ({ ran_at, ok, excelSaved: ok && !error?.startsWith(EXCEL_NOT_SAVED) })
 
 /** The shop's heading on the slip, and whether orders show Print and Share. */
 export type SlipSettings = {
@@ -53,12 +58,12 @@ export async function getShopSettings(db: DB): Promise<ShopSettings> {
     getSlipSettings(db),
     getPricingMode(db),
     db.rpc<number>('next_slip_no'),
-    db.query<BackupRun>('select ran_at, ok from public.backup_runs order by ran_at desc limit 1'),
-    db.query<BackupRun>('select ran_at, ok from public.backup_runs where ok order by ran_at desc limit 1'),
+    db.query<BackupRow>('select ran_at, ok, error from public.backup_runs order by ran_at desc limit 1'),
+    db.query<BackupRow>('select ran_at, ok, error from public.backup_runs where ok order by ran_at desc limit 1'),
   ])
   if (slip.error) throw new Error(`Could not read the next slip number: ${slip.error.message}`)
 
-  return { ...shop, pricing, nextSlipNo: slip.data, lastBackup: last[0] ?? null, lastGoodBackup: lastGood[0] ?? null }
+  return { ...shop, pricing, nextSlipNo: slip.data, lastBackup: last.map(toBackupRun)[0] ?? null, lastGoodBackup: lastGood.map(toBackupRun)[0] ?? null }
 }
 
 export type SettingsGarment = { id: string; name: string; archived: boolean; fieldCount: number }

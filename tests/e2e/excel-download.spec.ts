@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs'
 import { expect, test } from '@playwright/test'
 
-test('Download Excel saves the shop data as a spreadsheet with a sheet for each table', async ({ page }) => {
+test('Download Excel saves the orders as one sheet a person can read', async ({ page }) => {
   await page.goto('/settings')
   const downloading = page.waitForEvent('download')
   await page.getByRole('region', { name: 'Backup' }).getByRole('button', { name: 'Download Excel' }).click()
@@ -11,13 +11,12 @@ test('Download Excel saves the shop data as a spreadsheet with a sheet for each 
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.readFile(await file.path())
 
-  const sheets = workbook.worksheets.map((sheet) => sheet.name)
-  expect(sheets).toEqual(expect.arrayContaining(['accounts', 'people', 'orders', 'order_items', 'payments', 'tailors']))
-  // A header row on every sheet that has data, and nothing that holds a login.
-  const headers = workbook.worksheets.flatMap((sheet) => (sheet.getRow(1).values as unknown[]).filter(Boolean).map(String))
-  expect(headers).toEqual(expect.arrayContaining(['slip_no', 'tailor_name']))
-  expect(sheets).not.toContain('app_users')
-  expect(headers.filter((header) => /password|hash|secret/i.test(header))).toEqual([])
+  expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['Orders'])
+  const headings = (workbook.worksheets[0].getRow(3).values as unknown[]).filter(Boolean)
+  expect(headings).toEqual([
+    'Slip no.', 'Customer', 'Mobile', 'Other mobile', 'Booked on', 'Delivery', 'Status', 'Items',
+    'Total ₹', 'Paid ₹', 'Balance due ₹', 'Refund due ₹', 'Payments', 'Measurements', 'Tailor', 'Notes',
+  ])
   await expect(page.getByRole('button', { name: 'Download Excel' })).toBeEnabled()
 })
 

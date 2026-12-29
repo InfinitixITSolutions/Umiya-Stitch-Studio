@@ -5,7 +5,7 @@ import { XLSX_MIME } from '@/server/backup/run'
 function stubs(over: Partial<ExcelDownloadDeps> = {}) {
   return {
     signedIn: vi.fn(async () => true),
-    exportAll: vi.fn(async () => ({ xlsx: Buffer.from('xlsx-bytes') })),
+    exportSheet: vi.fn(async () => Buffer.from('xlsx-bytes')),
     today: () => '2026-12-23',
     ...over,
   } satisfies ExcelDownloadDeps
@@ -19,7 +19,7 @@ it('refuses a visitor who is not logged in, and reads nothing', async () => {
 
   expect(response.status).toBe(401)
   expect(await response.json()).toEqual({ error: 'signed_out' })
-  expect(deps.exportAll).not.toHaveBeenCalled()
+  expect(deps.exportSheet).not.toHaveBeenCalled()
 })
 
 it('sends the workbook as a download named with the shop date, and never lets it be cached', async () => {
@@ -36,7 +36,7 @@ it('sends the workbook as a download named with the shop date, and never lets it
 it('says it could not be made, without the reason, when reading the data fails', async () => {
   const error = vi.spyOn(console, 'error').mockImplementation(() => {})
   const deps = stubs({
-    exportAll: vi.fn(async () => {
+    exportSheet: vi.fn(async () => {
       throw new Error('connection to db-host-secret refused')
     }),
   })

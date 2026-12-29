@@ -60,7 +60,7 @@ async function Settings() {
       <Section label="Slip print & share">
         <SlipToggles printEnabled={shop.printEnabled} shareEnabled={shop.shareEnabled} />
       </Section>
-      <Section label="Backup" hint="Download everything as an Excel file any time: one sheet each for customers, orders, payments and more.">
+      <Section label="Backup" hint="Download every order as one Excel sheet any time, with customers, payments and measurements.">
         <BackupLine last={shop.lastBackup} lastGood={shop.lastGoodBackup} now={new Date()} />
         <DownloadExcel />
       </Section>

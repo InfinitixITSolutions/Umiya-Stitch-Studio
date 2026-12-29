@@ -1,6 +1,6 @@
 import { connection } from 'next/server'
 import { createServiceDb } from '@/server/db'
-import { exportAll } from '@/server/backup/export'
+import { exportJson, exportSheet } from '@/server/backup/export'
 import { deleteFile, listBackupNames, uploadToDrive } from '@/server/backup/drive'
 import { handleBackupRequest, type BackupDeps } from '@/server/backup/run'
 
@@ -8,7 +8,8 @@ import { handleBackupRequest, type BackupDeps } from '@/server/backup/run'
 export const maxDuration = 60
 
 const deps: BackupDeps = {
-  exportAll: () => exportAll(createServiceDb()),
+  exportJson: () => exportJson(createServiceDb()),
+  exportSheet: () => exportSheet(createServiceDb()),
   upload: uploadToDrive,
   list: listBackupNames,
   deleteFile,

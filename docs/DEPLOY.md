@@ -115,8 +115,12 @@ Until the first backup, Settings shows "No backup yet" in red. Run it once:
 Expected:
 - The response is `{"ok":true,"counts":{…}}`.
 - The Drive folder has `umiya-backup-<date>.json` (every table, for restoring) and `umiya-backup-<date>.xlsx`
-  (one sheet per table, for reading). Only the newest 12 dates are kept.
+  (one sheet with a row per order, for reading; it cannot be restored from). Only the newest 12 dates are kept.
 - Settings → Backup shows "Last backup: <today>" in green.
+
+The JSON goes up first and decides whether the backup was made. If only the Excel failed, the run still answers
+`ok`. Settings stays green and says the Excel was not saved; the reason is in the `error` column of its `backup_runs` row:
+`The Excel was not saved: …`.
 
 A failed run answers `{"ok":false,"error":"…"}`, is recorded, and turns the Settings line red:
 

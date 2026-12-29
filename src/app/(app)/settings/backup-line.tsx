@@ -1,13 +1,14 @@
 import { backupStatus } from '@/lib/backup-status'
 import { formatDay, shopDateOf } from '@/lib/dates'
 
-type Run = { ran_at: string; ok: boolean }
+type Run = { ran_at: string; ok: boolean; excelSaved: boolean }
 
 const day = (run: Run) => formatDay(shopDateOf(run.ran_at))
 
 /**
  * When the weekly backup to Google Drive last ran: green when it is recent, red when it
- * failed, is more than 8 days old or never ran, so a stopped backup does not go unseen.
+ * failed, is more than 8 days old or never ran, so a stopped backup does not go unseen. A backup
+ * without its Excel stays green, since the data is safe, and says so.
  */
 export function BackupLine({ last, lastGood, now }: { last: Run | null; lastGood: Run | null; now: Date }) {
   const { good, headline, detail } = describe(last, lastGood, now)
@@ -36,5 +37,11 @@ function describe(last: Run | null, lastGood: Run | null, now: Date): { good: bo
       detail: 'The weekly backup has not run for over a week. Tell Infinitix.',
     }
   }
-  return { good: true, headline: `Last backup: ${day(last)}`, detail: 'A copy of all the data goes to Google Drive every week.' }
+  return {
+    good: true,
+    headline: `Last backup: ${day(last)}`,
+    detail: last.excelSaved
+      ? 'A copy of all the data goes to Google Drive every week.'
+      : 'The data is safe in Google Drive, but the Excel was not saved. Tell Infinitix.',
+  }
 }

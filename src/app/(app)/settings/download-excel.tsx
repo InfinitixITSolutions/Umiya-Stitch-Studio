@@ -20,7 +20,7 @@ function saveAs(blob: Blob, name: string) {
 }
 
 /**
- * "Download Excel": every customer, order and payment as a spreadsheet, one sheet per table, the same
+ * "Download Excel": every order on one sheet, with its customer, payments and measurements, the same
  * file the weekly backup puts in Drive. It is fetched first, so an ended login or a failure shows a
  * message here and not an error page saved as a file.
  */
