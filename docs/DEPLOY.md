@@ -119,7 +119,7 @@ Expected:
 - Settings → Backup shows "Last backup: <today>" in green.
 
 The JSON goes up first and decides whether the backup was made. If only the Excel failed, the run still answers
-`ok` and Settings stays green; the reason is in the `error` column of its `backup_runs` row:
+`ok`. Settings stays green and says the Excel was not saved; the reason is in the `error` column of its `backup_runs` row:
 `The Excel was not saved: …`.
 
 A failed run answers `{"ok":false,"error":"…"}`, is recorded, and turns the Settings line red:

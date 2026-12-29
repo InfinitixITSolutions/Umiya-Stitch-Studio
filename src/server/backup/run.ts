@@ -1,5 +1,6 @@
 import 'server-only'
 import { timingSafeEqual } from 'node:crypto'
+import { EXCEL_NOT_SAVED } from '@/lib/backup-status'
 import { todayIso } from '@/lib/dates'
 import { backupFileNames, pickFilesToDelete } from './prune'
 
@@ -72,7 +73,8 @@ export async function handleBackupRequest(request: Request, deps: BackupDeps): P
   try {
     await deps.upload([{ name: names.xlsx, mimeType: XLSX_MIME, body: await deps.exportSheet() }])
   } catch (error) {
-    note(`The Excel was not saved: ${messageOf(error)}`)
+    // First in the notes: Settings looks for it there.
+    note(`${EXCEL_NOT_SAVED} ${messageOf(error)}`)
   }
 
   // Old backups go only once the new one is safely in Drive.

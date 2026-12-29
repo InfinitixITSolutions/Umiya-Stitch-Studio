@@ -73,6 +73,7 @@ They come from the states the app keeps without naming them.
    table, a payment saved midway would make a row disagree with itself.
 2. **The backup does not depend on the sheet.** The weekly job uploads the JSON first, then makes and uploads the sheet. If
    the sheet fails, the backup still counts as made, and the run is recorded with `The Excel was not saved: <reason>`.
+   Settings stays green, and says under it that the data is safe but the Excel was not saved.
 3. **Latest measurements are compared by value** with the newest slip that has that garment measured for that person. Whether
    a set is linked to an order does not answer it: editing an older slip makes its measurements the current ones.
 4. **A one-total order has no item prices, discount or extra.** The database ignores them on such an order, so the sheet

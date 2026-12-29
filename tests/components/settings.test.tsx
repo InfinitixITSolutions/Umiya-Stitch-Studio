@@ -460,11 +460,19 @@ describe('Pricing', () => {
 
 describe('Backup', () => {
   const now = new Date('2026-12-03T00:00:00Z')
-  const run = (ran_at: string, ok: boolean) => ({ ran_at, ok })
+  const run = (ran_at: string, ok: boolean, excelSaved = true) => ({ ran_at, ok, excelSaved })
 
   it('is green after a recent backup', () => {
     render(<BackupLine last={run('2026-12-01T00:00:00Z', true)} lastGood={run('2026-12-01T00:00:00Z', true)} now={now} />)
     expect(screen.getByText('Last backup: Tue, 1 Dec')).toHaveClass('text-green-700')
+    expect(screen.queryByText(/Excel/)).not.toBeInTheDocument()
+  })
+
+  it('stays green when only the Excel was not saved, and says so', () => {
+    const last = run('2026-12-01T00:00:00Z', true, false)
+    render(<BackupLine last={last} lastGood={last} now={now} />)
+    expect(screen.getByText('Last backup: Tue, 1 Dec')).toHaveClass('text-green-700')
+    expect(screen.getByText('The data is safe in Google Drive, but the Excel was not saved. Tell Infinitix.')).toBeInTheDocument()
   })
 
   it('is red when the last backup is over 8 days old', () => {
