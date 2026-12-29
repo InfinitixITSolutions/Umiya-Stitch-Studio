@@ -6,6 +6,7 @@ import { FieldList } from '@/app/(app)/settings/garments/[garmentId]/field-list'
 import { SlipStart } from '@/app/(app)/settings/slip-start'
 import { TailorList } from '@/app/(app)/settings/tailor-list'
 import { PricingSwitch } from '@/app/(app)/settings/pricing-switch'
+import { SlipPaperPicker } from '@/app/(app)/settings/slip-paper-picker'
 import { SlipToggles } from '@/app/(app)/settings/slip-toggles'
 import type { SettingsField, SettingsGarment } from '@/server/settings'
 
@@ -28,6 +29,8 @@ const actions = vi.hoisted(() => ({
   reorderFieldsAction: vi.fn(),
   setToggleAction: vi.fn(),
   setPricingModeAction: vi.fn(),
+  setSlipPaperAction: vi.fn(),
+  setSlipTextSizeAction: vi.fn(),
   addTailorAction: vi.fn(),
   renameTailorAction: vi.fn(),
   deleteTailorAction: vi.fn(),
@@ -429,6 +432,51 @@ describe('Slip print & share', () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Not saved. Check internet and try again.'))
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Share slip' })).not.toBeChecked())
+  })
+})
+
+describe('Slip paper', () => {
+  const group = (name: string) => screen.getByRole('group', { name })
+  const pressed = (name: string) =>
+    within(group(name)).getAllByRole('button', { pressed: true }).map((button) => button.textContent)
+
+  it('asks for the text size only for a roll, since A5 has one size', () => {
+    render(<SlipPaperPicker paper="a5" textSize="large" />)
+    expect(pressed('Paper')).toEqual(['A5'])
+    expect(screen.queryByRole('group', { name: 'Text size' })).not.toBeInTheDocument()
+  })
+
+  it('picks the roll at once, and then asks for the text size', async () => {
+    actions.setSlipPaperAction.mockImplementation(stillSaving)
+    const user = userEvent.setup()
+    render(<SlipPaperPicker paper="a5" textSize="large" />)
+
+    await user.click(screen.getByRole('button', { name: '80 mm' }))
+    expect(actions.setSlipPaperAction).toHaveBeenCalledWith('80mm')
+    expect(pressed('Paper')).toEqual(['80 mm'])
+    expect(pressed('Text size')).toEqual(['Large'])
+  })
+
+  it('picks the text size at once and saves it', async () => {
+    actions.setSlipTextSizeAction.mockImplementation(stillSaving)
+    const user = userEvent.setup()
+    render(<SlipPaperPicker paper="80mm" textSize="large" />)
+
+    await user.click(screen.getByRole('button', { name: 'Extra large' }))
+
+    expect(actions.setSlipTextSizeAction).toHaveBeenCalledWith('xlarge')
+    expect(pressed('Text size')).toEqual(['Extra large'])
+  })
+
+  it('goes back when the choice was not saved', async () => {
+    actions.setSlipTextSizeAction.mockResolvedValue({ ok: false, error: 'Not saved. Check internet and try again.' })
+    const user = userEvent.setup()
+    render(<SlipPaperPicker paper="80mm" textSize="large" />)
+
+    await user.click(screen.getByRole('button', { name: 'Normal' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Not saved. Check internet and try again.'))
+    await waitFor(() => expect(pressed('Text size')).toEqual(['Large']))
   })
 })
 

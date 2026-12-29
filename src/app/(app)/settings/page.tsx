@@ -13,6 +13,7 @@ import { LogOut } from './log-out'
 import { ShopDetails } from './shop-details'
 import { ShopLogo } from './shop-logo'
 import { PricingSwitch } from './pricing-switch'
+import { SlipPaperPicker } from './slip-paper-picker'
 import { SlipStart } from './slip-start'
 import { SlipToggles } from './slip-toggles'
 import { TailorList } from './tailor-list'
@@ -59,6 +60,7 @@ async function Settings() {
       </Section>
       <Section label="Slip print & share">
         <SlipToggles printEnabled={shop.printEnabled} shareEnabled={shop.shareEnabled} />
+        <SlipPaperPicker paper={shop.paper} textSize={shop.textSize} />
       </Section>
       <Section label="Backup" hint="Download every order as one Excel sheet any time, with customers, payments and measurements.">
         <BackupLine last={shop.lastBackup} lastGood={shop.lastGoodBackup} now={new Date()} />

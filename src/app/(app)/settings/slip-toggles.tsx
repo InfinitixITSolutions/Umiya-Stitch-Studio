@@ -11,7 +11,7 @@ import { setToggleAction } from './actions'
 export function SlipToggles({ printEnabled, shareEnabled }: { printEnabled: boolean; shareEnabled: boolean }) {
   return (
     <div className="divide-y rounded-xl border bg-card">
-      <Toggle setting="print_enabled" on={printEnabled} label="Print slip" hint="A Print button on each order, for an A5 paper slip." />
+      <Toggle setting="print_enabled" on={printEnabled} label="Print slip" hint="A Print button on each order, for a paper slip." />
       <Toggle
         setting="share_enabled"
         on={shareEnabled}

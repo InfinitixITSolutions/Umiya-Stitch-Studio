@@ -6,22 +6,23 @@ import { toast } from 'sonner'
 import { SubmitButton } from '@/components/submit-button'
 import { Button } from '@/components/ui/button'
 import { formatFullDay } from '@/lib/dates'
-import { displayValue, summarizeSnapshot } from '@/lib/measurement-values'
 import { formatMobile } from '@/lib/mobile'
-import { formatRupees, isUnpriced } from '@/lib/money'
+import { formatRupees } from '@/lib/money'
 import { shareSlip } from '@/lib/share-slip'
+import { pageRule } from '@/lib/slip-paper'
 import { cn } from '@/lib/utils'
 import type { OrderDetail, OrderItemDetail } from '@/server/orders'
 import type { SlipSettings } from '@/server/settings'
+import { RollBill, RollMeasurements } from './roll-slip'
+import { isPricedByItem, measuredPieces, measurementsOf, moneyLines, namesOn } from './slip-content'
 
 type Props = { order: OrderDetail; shop: SlipSettings }
-
-const measurementsOf = (item: OrderItemDetail) => (item.snapshot ? summarizeSnapshot(item.snapshot) : '')
 
 /**
  * The order as a paper slip, with Print and Share above it (each only when it is on in
  * Settings). "Include measurements" adds them to the bill as one line per item; the
  * Measurements tab is a sheet of its own, with every measurement large, for the karigar.
+ * The paper is the one picked in Settings: A5, or a thermal printer's roll.
  */
 export function SlipView({ order, shop }: Props) {
   const checkboxId = useId()
@@ -30,6 +31,7 @@ export function SlipView({ order, shop }: Props) {
   const [view, setView] = useState<'bill' | 'measurements'>('bill')
   const [sharing, startShare] = useTransition()
   const hasMeasurements = order.items.some((item) => measurementsOf(item) !== '')
+  const showSheet = hasMeasurements && view === 'measurements'
 
   function share() {
     const node = slipRef.current
@@ -48,8 +50,6 @@ export function SlipView({ order, shop }: Props) {
 
   return (
     <>
-      {/* Printed on A5, the size of the paper slip book. */}
-      <style>{'@page { size: A5; margin: 8mm; }'}</style>
       <div className="grid gap-3 print:hidden">
         {hasMeasurements && (
           <div role="group" aria-label="What to print" className="flex gap-1 rounded-xl bg-muted p-1">
@@ -102,20 +102,29 @@ export function SlipView({ order, shop }: Props) {
           )}
         </div>
       </div>
-      {hasMeasurements && view === 'measurements' ? (
-        <MeasurementSheet ref={slipRef} order={order} shop={shop} />
+      {shop.paper === 'a5' ? (
+        <>
+          {/* The size of the paper slip book. */}
+          <style>{pageRule('a5', 0)}</style>
+          {showSheet ? (
+            <MeasurementSheet ref={slipRef} order={order} shop={shop} />
+          ) : (
+            <SlipPaper ref={slipRef} order={order} shop={shop} withMeasurements={withMeasurements} />
+          )}
+        </>
+      ) : showSheet ? (
+        <RollMeasurements ref={slipRef} order={order} shop={shop} paper={shop.paper} textSize={shop.textSize} />
       ) : (
-        <SlipPaper ref={slipRef} order={order} shop={shop} withMeasurements={withMeasurements} />
+        <RollBill ref={slipRef} order={order} shop={shop} paper={shop.paper} textSize={shop.textSize} withMeasurements={withMeasurements} />
       )}
     </>
   )
 }
 
 function SlipPaper({ ref, order, shop, withMeasurements }: Props & { ref: Ref<HTMLElement>; withMeasurements: boolean }) {
-  const names = [...new Set(order.items.map((item) => item.personName))]
+  const names = namesOn(order)
   const severalPeople = names.length > 1
-  // With one total for the whole order, the slip shows no rate or amount on the items.
-  const priced = order.fixedTotalPaise === null
+  const priced = isPricedByItem(order)
 
   return (
     <section
@@ -169,20 +178,9 @@ function SlipPaper({ ref, order, shop, withMeasurements }: Props & { ref: Ref<HT
       {/* Pushed right by the row, not by an auto margin: the shared picture keeps it that way. */}
       <div className="flex justify-end">
         <dl className="grid w-full max-w-64 gap-1 tabular-nums">
-          {priced && order.adjustmentPaise !== 0 && (
-            <>
-              <Line label="Items" value={formatRupees(order.itemsPaise)} />
-              <Line
-                label={order.adjustmentPaise < 0 ? 'Discount' : 'Extra'}
-                value={order.adjustmentPaise < 0 ? `−${formatRupees(-order.adjustmentPaise)}` : formatRupees(order.adjustmentPaise)}
-              />
-            </>
-          )}
-          <Line label="Total" value={isUnpriced(order.totalPaise) ? 'To be confirmed' : formatRupees(order.totalPaise)} strong />
-          <Line label="Paid" value={formatRupees(order.paidPaise)} />
-          {!isUnpriced(order.totalPaise) && order.balancePaise > 0 && <Line label="Remaining" value={formatRupees(order.balancePaise)} big />}
-          {!isUnpriced(order.totalPaise) && order.balancePaise < 0 && <Line label="Refund due" value={formatRupees(-order.balancePaise)} big />}
-          {!isUnpriced(order.totalPaise) && order.balancePaise === 0 && <Line label="Paid in full" value="" big />}
+          {moneyLines(order).map((line) => (
+            <Line key={line.label} label={line.label} value={line.value} strong={line.weight === 'strong'} big={line.weight === 'big'} />
+          ))}
         </dl>
       </div>
 
@@ -198,14 +196,8 @@ function SlipPaper({ ref, order, shop, withMeasurements }: Props & { ref: Ref<HT
 
 /** The measurements of every piece, large and one block per piece: what the karigar cuts and stitches from. */
 function MeasurementSheet({ ref, order, shop }: Props & { ref: Ref<HTMLElement> }) {
-  const names = [...new Set(order.items.map((item) => item.personName))]
-  const pieces = order.items.flatMap((item) => {
-    const fields = (item.snapshot?.fields ?? []).flatMap((field) => {
-      const shown = displayValue(field.type, field.value)
-      return shown ? [{ id: field.id, label: field.label, shown }] : []
-    })
-    return fields.length > 0 ? [{ item, fields }] : []
-  })
+  const names = namesOn(order)
+  const pieces = measuredPieces(order)
 
   return (
     <section

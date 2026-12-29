@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Slip · Umiya Cutpiece' }
 
 type Props = PageProps<'/orders/[orderId]/slip'>
 
-/** An order as a paper slip (A5), to print or to share as a picture. Both are switched on in Settings. */
+/** An order as a paper slip, to print or to share as a picture. Both, and the paper, are picked in Settings. */
 export default function SlipPage({ params }: Props) {
   return (
     <Suspense fallback={<SlipSkeleton />}>

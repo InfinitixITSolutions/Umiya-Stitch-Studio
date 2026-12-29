@@ -2,6 +2,7 @@ import 'server-only'
 import { EXCEL_NOT_SAVED } from '@/lib/backup-status'
 import type { FieldType } from '@/lib/measurement-values'
 import type { PricingMode } from '@/lib/order-schema'
+import type { SlipPaper, SlipTextSize } from '@/lib/slip-paper'
 import { isUuid } from '@/server/customers'
 import type { DB } from '@/server/db'
 
@@ -11,7 +12,7 @@ type BackupRow = { ran_at: string; ok: boolean; error: string | null }
 
 const toBackupRun = ({ ran_at, ok, error }: BackupRow): BackupRun => ({ ran_at, ok, excelSaved: ok && !error?.startsWith(EXCEL_NOT_SAVED) })
 
-/** The shop's heading on the slip, and whether orders show Print and Share. */
+/** The shop's heading on the slip, whether orders show Print and Share, and the paper it prints on. */
 export type SlipSettings = {
   name: string
   address: string
@@ -20,11 +21,23 @@ export type SlipSettings = {
   logo: string | null
   printEnabled: boolean
   shareEnabled: boolean
+  paper: SlipPaper
+  /** For the thermal rolls; A5 has one size. */
+  textSize: SlipTextSize
 }
 
 export async function getSlipSettings(db: DB): Promise<SlipSettings> {
-  const [row] = await db.query<{ name: string; address: string; phone: string; logo: string | null; print_enabled: boolean; share_enabled: boolean }>(
-    'select name, address, phone, logo, print_enabled, share_enabled from public.shop_settings where id = 1',
+  const [row] = await db.query<{
+    name: string
+    address: string
+    phone: string
+    logo: string | null
+    print_enabled: boolean
+    share_enabled: boolean
+    slip_paper: SlipPaper
+    slip_text_size: SlipTextSize
+  }>(
+    'select name, address, phone, logo, print_enabled, share_enabled, slip_paper, slip_text_size from public.shop_settings where id = 1',
   )
   if (!row) throw new Error('Could not load the shop settings: no settings row')
   return {
@@ -34,6 +47,8 @@ export async function getSlipSettings(db: DB): Promise<SlipSettings> {
     logo: row.logo,
     printEnabled: row.print_enabled,
     shareEnabled: row.share_enabled,
+    paper: row.slip_paper,
+    textSize: row.slip_text_size,
   }
 }
 
