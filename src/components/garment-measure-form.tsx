@@ -24,6 +24,19 @@ type MeasureFieldsProps = {
   fieldErrors?: Record<string, string>
   /** Inputs get the id `${idPrefix}-${field id}`. */
   idPrefix: string
+  /** One garment among several on a page: rows with the label on the left. The page handles Next/Enter. */
+  compact?: boolean
+}
+
+/** The keypad's Next/Enter goes to the next measurement inside the element this is on; it never saves. */
+export function focusNextMeasureField(event: KeyboardEvent<HTMLElement>) {
+  const target = event.target
+  if (event.key !== 'Enter' || event.nativeEvent.isComposing || !(target instanceof HTMLInputElement)) return
+  event.preventDefault()
+  const inputs = Array.from(event.currentTarget.querySelectorAll<HTMLInputElement>('input[data-measure-field]'))
+  const next = inputs[inputs.indexOf(target) + 1]
+  if (next) next.focus()
+  else target.blur()
 }
 
 /**
@@ -31,25 +44,15 @@ type MeasureFieldsProps = {
  * choice of chips. The keypad's Next/Enter key moves to the next field; it never saves
  * half-filled measurements.
  */
-export function MeasureFields({ fields, texts, onChange, showInvalid, fieldErrors, idPrefix }: MeasureFieldsProps) {
+export function MeasureFields({ fields, texts, onChange, showInvalid, fieldErrors, idPrefix, compact = false }: MeasureFieldsProps) {
   const lastInputField = fields.findLast((field) => field.type !== 'choice')
 
-  function nextFieldOnEnter(event: KeyboardEvent<HTMLDivElement>) {
-    const target = event.target
-    if (event.key !== 'Enter' || event.nativeEvent.isComposing || !(target instanceof HTMLInputElement)) return
-    event.preventDefault()
-    const inputs = Array.from(event.currentTarget.querySelectorAll<HTMLInputElement>('input[data-measure-field]'))
-    const next = inputs[inputs.indexOf(target) + 1]
-    if (next) next.focus()
-    else target.blur()
-  }
-
   return (
-    <div className="grid gap-5" onKeyDown={nextFieldOnEnter}>
+    <div className={cn('grid', compact ? 'gap-2' : 'gap-5')} onKeyDown={compact ? undefined : focusNextMeasureField}>
       {fields.map((field) => {
         const id = measureFieldId(idPrefix, field.id)
         const text = texts[field.id] ?? ''
-        const enterKeyHint = field === lastInputField ? 'done' : 'next'
+        const enterKeyHint = !compact && field === lastInputField ? 'done' : 'next'
         const serverError = fieldErrors?.[field.id]
 
         if (field.type === 'number') {
@@ -59,6 +62,7 @@ export function MeasureFields({ fields, texts, onChange, showInvalid, fieldError
               key={field.id}
               id={id}
               data-measure-field=""
+              inline={compact}
               enterKeyHint={enterKeyHint}
               label={field.label}
               value={text}
@@ -70,7 +74,7 @@ export function MeasureFields({ fields, texts, onChange, showInvalid, fieldError
 
         if (field.type === 'text') {
           return (
-            <div key={field.id} className="grid gap-1.5">
+            <div key={field.id} className={cn('grid gap-1.5', compact && 'grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-x-3')}>
               <Label htmlFor={id} className="text-base">
                 {field.label}
               </Label>
@@ -85,7 +89,9 @@ export function MeasureFields({ fields, texts, onChange, showInvalid, fieldError
                 aria-invalid={serverError ? true : undefined}
                 className="text-lg"
               />
-              {serverError && <p className="text-sm font-medium text-destructive">{serverError}</p>}
+              {serverError && (
+                <p className={cn('text-sm font-medium text-destructive', compact && 'col-span-full text-right')}>{serverError}</p>
+              )}
             </div>
           )
         }

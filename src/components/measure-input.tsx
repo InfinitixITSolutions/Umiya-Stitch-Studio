@@ -18,6 +18,8 @@ type Props = Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'type' | 'inpu
   onChange: (next: string) => void
   /** A message from the server for this field; shown instead of the local check. */
   error?: string
+  /** The label on the left and the box on the right, for a page with many measurements. */
+  inline?: boolean
 }
 
 /**
@@ -25,7 +27,7 @@ type Props = Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'type' | 'inpu
  * focused a row of .25 .5 .75 + chips sits under it (the keypad has no + key).
  * Leaving the field checks the value and rewrites it in shop notation (40.50 → 40.5).
  */
-export function MeasureInput({ label, value, onChange, error, id, className, onBlur, ...inputProps }: Props) {
+export function MeasureInput({ label, value, onChange, error, inline = false, id, className, onBlur, ...inputProps }: Props) {
   const autoId = useId()
   const inputId = id ?? autoId
   const messageId = `${inputId}-message`
@@ -61,7 +63,12 @@ export function MeasureInput({ label, value, onChange, error, id, className, onB
   }
 
   return (
-    <div ref={wrapperRef} className={cn('grid gap-1.5', className)} onFocus={() => setFocused(true)} onBlur={leave}>
+    <div
+      ref={wrapperRef}
+      className={cn('grid gap-1.5', inline && 'grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-x-3', className)}
+      onFocus={() => setFocused(true)}
+      onBlur={leave}
+    >
       <Label htmlFor={inputId} className="text-base">
         {label}
       </Label>
@@ -82,7 +89,7 @@ export function MeasureInput({ label, value, onChange, error, id, className, onB
         className="text-lg font-medium tabular-nums"
       />
       {focused && (
-        <div className="flex gap-2">
+        <div className={cn('flex gap-2', inline && 'col-span-full justify-end')}>
           {CHIPS.map((chip) => (
             <button
               key={chip}
@@ -100,7 +107,7 @@ export function MeasureInput({ label, value, onChange, error, id, className, onB
         </div>
       )}
       {message && (
-        <p id={messageId} className="text-sm font-medium text-destructive">
+        <p id={messageId} className={cn('text-sm font-medium text-destructive', inline && 'col-span-full text-right')}>
           {message}
         </p>
       )}
