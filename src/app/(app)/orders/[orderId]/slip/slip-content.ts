@@ -1,3 +1,4 @@
+import { sheetLines, sheetParts, type SheetParts, type ShownField } from '@/lib/measurement-sheet'
 import { displayValue, summarizeSnapshot } from '@/lib/measurement-values'
 import { formatRupees, isUnpriced } from '@/lib/money'
 import type { OrderDetail, OrderItemDetail } from '@/server/orders'
@@ -13,7 +14,7 @@ export const measurementsOf = (item: OrderItemDetail) => (item.snapshot ? summar
 /** With one total for the whole order, the slip shows no rate or amount on the items. */
 export const isPricedByItem = (order: OrderDetail) => order.fixedTotalPaise === null
 
-export type MeasuredPiece = { item: OrderItemDetail; fields: { id: string; label: string; shown: string }[] }
+export type MeasuredPiece = { item: OrderItemDetail; fields: ShownField[] }
 
 /** The items that have measurements, with the filled ones as they are written. */
 export function measuredPieces(order: OrderDetail): MeasuredPiece[] {
@@ -24,6 +25,41 @@ export function measuredPieces(order: OrderDetail): MeasuredPiece[] {
     })
     return fields.length > 0 ? [{ item, fields }] : []
   })
+}
+
+export type PrintedSheet = SheetParts & {
+  personId: string
+  personName: string
+  /** "Shirt ×2, Kurta ×1" */
+  ordered: string
+  /** "Kurta: Loose fit" */
+  notes: string[]
+  /** The sheet as text, for the bill. */
+  lines: string[]
+}
+
+/** The sheets of a Simple order: of everyone with a garment on it. Who was only measured has nothing to stitch. */
+export function printedSheets(order: OrderDetail): PrintedSheet[] {
+  return (order.sheet ?? []).flatMap((person) => {
+    const items = order.items.filter((item) => item.personId === person.personId && item.garmentTypeId !== null)
+    if (items.length === 0) return []
+    return [
+      {
+        ...sheetParts(person.garments),
+        personId: person.personId,
+        personName: person.personName,
+        ordered: items.map((item) => `${item.name} ×${item.qty}`).join(', '),
+        notes: items.flatMap((item) => (item.notes ? [`${item.name}: ${item.notes}`] : [])),
+        lines: sheetLines(person.garments),
+      },
+    ]
+  })
+}
+
+/** Whether there is anything to print on a measurement sheet. */
+export function hasMeasurements(order: OrderDetail): boolean {
+  if (order.sheet) return printedSheets(order).some((sheet) => sheet.lines.length > 0)
+  return order.items.some((item) => measurementsOf(item) !== '')
 }
 
 export type MoneyLine = { label: string; value: string; weight?: 'strong' | 'big' }

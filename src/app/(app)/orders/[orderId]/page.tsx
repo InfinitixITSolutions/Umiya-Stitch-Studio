@@ -20,6 +20,7 @@ import { DeliveredSwitch } from './delivered-switch'
 import { OrderBar } from './order-bar'
 import { OrderMenu } from './order-menu'
 import { PaymentList } from './payment-list'
+import { SheetSection } from './sheet-section'
 import { StatusStepper } from './status-stepper'
 
 export const metadata: Metadata = { title: 'Order · Umiya Cutpiece' }
@@ -132,6 +133,7 @@ async function Order({ params }: Pick<Props, 'params'>) {
                   item={item}
                   priced={order.fixedTotalPaise === null}
                   showPerson={severalPeople}
+                  ownMeasurements={!order.sheet}
                   canDeliver={!cancelled}
                   completesUnpriced={
                     isUnpriced(order.totalPaise) && item.deliveredAt === null && order.items.every((other) => other.id === item.id || other.deliveredAt !== null)
@@ -141,6 +143,8 @@ async function Order({ params }: Pick<Props, 'params'>) {
             ))}
           </ul>
         </section>
+
+        {order.sheet && <SheetSection sheet={order.sheet} />}
 
         <section aria-label="Payments" className="grid gap-2">
           <h2 className="px-1 text-base font-semibold">Payments</h2>
@@ -174,6 +178,7 @@ function ItemCard({
   item,
   priced,
   showPerson,
+  ownMeasurements,
   canDeliver,
   completesUnpriced,
 }: {
@@ -181,6 +186,8 @@ function ItemCard({
   /** False when the whole order has one total: the pieces carry no price. */
   priced: boolean
   showPerson: boolean
+  /** False on a Simple order: the whole sheet is shown once, below the pieces. */
+  ownMeasurements: boolean
   canDeliver: boolean
   completesUnpriced: boolean
 }) {
@@ -202,8 +209,8 @@ function ItemCard({
       </div>
       {details.length > 0 && <p className="-mt-1 text-sm text-muted-foreground tabular-nums">{details.join(' · ')}</p>}
       {item.notes && <p className="text-sm wrap-anywhere">{item.notes}</p>}
-      {item.snapshot && hasMeasurements && <Measurements snapshot={item.snapshot} />}
-      {item.garmentTypeId && !hasMeasurements && <p className="text-sm text-muted-foreground">No measurements on this piece</p>}
+      {ownMeasurements && item.snapshot && hasMeasurements && <Measurements snapshot={item.snapshot} />}
+      {ownMeasurements && item.garmentTypeId && !hasMeasurements && <p className="text-sm text-muted-foreground">No measurements on this piece</p>}
       {canDeliver ? <DeliveredSwitch itemId={item.id} deliveredAt={item.deliveredAt} completesUnpriced={completesUnpriced} /> : <div className="h-2" />}
     </div>
   )

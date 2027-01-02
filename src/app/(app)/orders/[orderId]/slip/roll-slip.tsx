@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { formatFullDay } from '@/lib/dates'
+import type { ShownField } from '@/lib/measurement-sheet'
 import { formatMobile } from '@/lib/mobile'
 import { formatRupees } from '@/lib/money'
 import {
@@ -17,7 +18,7 @@ import {
 import { cn } from '@/lib/utils'
 import type { OrderDetail, OrderItemDetail } from '@/server/orders'
 import type { SlipSettings } from '@/server/settings'
-import { isPricedByItem, measuredPieces, measurementsOf, moneyLines, namesOn } from './slip-content'
+import { isPricedByItem, measuredPieces, measurementsOf, moneyLines, namesOn, printedSheets } from './slip-content'
 
 /*
  * The slip on a thermal printer's roll. Text is sized in points on a strip as wide as the roll
@@ -56,10 +57,24 @@ export function RollBill({ ref, order, shop, paper, textSize, withMeasurements }
             item={item}
             priced={priced}
             showPerson={names.length > 1}
-            measurements={withMeasurements ? measurementsOf(item) : ''}
+            measurements={withMeasurements && !order.sheet ? measurementsOf(item) : ''}
           />
         ))}
       </ul>
+      {withMeasurements && order.sheet && (
+        <div className="grid gap-1 border-b border-black pb-2">
+          {printedSheets(order).map((sheet) => (
+            <div key={sheet.personId}>
+              {names.length > 1 && <p className="font-bold wrap-anywhere">{sheet.personName}</p>}
+              {sheet.lines.map((line) => (
+                <p key={line} className="wrap-anywhere">
+                  {line}
+                </p>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
       <dl className="grid gap-0.5 tabular-nums">
         {moneyLines(order).map((line) => (
           <div
@@ -93,11 +108,14 @@ function BillItem({ item, priced, showPerson, measurements }: { item: OrderItemD
   )
 }
 
-/** The measurements of every piece, for the karigar: the values are the largest thing on the roll. */
+/**
+ * The measurements for the karigar, per piece or, for a Simple order, each person's whole sheet once:
+ * the values are the largest thing on the roll.
+ */
 export function RollMeasurements({ ref, order, shop, paper, textSize }: RollProps) {
   const text = ROLL_TEXT[textSize]
   const names = namesOn(order)
-  const twoInARow = valuesPerRow(paper, textSize) === 2
+  const pieces = order.sheet ? [] : measuredPieces(order)
 
   return (
     <RollPage ref={ref} label="Measurement sheet" paper={paper} text={text}>
@@ -108,38 +126,76 @@ export function RollMeasurements({ ref, order, shop, paper, textSize }: RollProp
         <p className="tabular-nums">{formatMobile(order.mobile)}</p>
       </div>
       <Cancelled order={order} text={text} />
-      {measuredPieces(order).map(({ item, fields }) => (
+      {printedSheets(order).map((sheet) => (
+        <div key={sheet.personId} className="grid gap-2 border-b border-black pb-2 last:border-b-0">
+          <div>
+            {names.length > 1 && (
+              <p className="font-bold wrap-anywhere" style={pt(text.title)}>
+                {sheet.personName}
+              </p>
+            )}
+            <p className="font-bold wrap-anywhere tabular-nums" style={pt(text.title)}>
+              {sheet.ordered}
+            </p>
+            {sheet.notes.map((note) => (
+              <p key={note} className="wrap-anywhere">
+                {note}
+              </p>
+            ))}
+          </div>
+          {sheet.blocks.map((block) => (
+            <div key={block.id} className="grid gap-1 break-inside-avoid border-t border-black pt-1.5">
+              <p className="font-bold wrap-anywhere">{block.title}</p>
+              <RollFields fields={block.fields} paper={paper} textSize={textSize} />
+            </div>
+          ))}
+          {sheet.singles.length > 0 && (
+            <div className="break-inside-avoid border-t border-black pt-1.5">
+              <RollFields fields={sheet.singles} paper={paper} textSize={textSize} />
+            </div>
+          )}
+        </div>
+      ))}
+      {pieces.map(({ item, fields }) => (
         <div key={item.id} className="grid gap-1.5 break-inside-avoid border-b border-black pb-2 last:border-b-0">
           <p className="font-bold wrap-anywhere" style={pt(text.title)}>
             {item.name}
             {item.qty > 1 && <span className="tabular-nums">{` ×${item.qty}`}</span>}
             {names.length > 1 && <span className="font-semibold">{` · ${item.personName}`}</span>}
           </p>
-          <dl className={cn('grid gap-x-3 gap-y-1.5', twoInARow ? 'grid-cols-2' : 'grid-cols-1')}>
-            {fields.map((field) => (
-              <div
-                key={field.id}
-                className={cn(
-                  'min-w-0',
-                  !twoInARow && 'flex flex-wrap items-baseline justify-between gap-x-3',
-                  twoInARow && takesWholeRow(paper, field.shown) && 'col-span-full',
-                )}
-              >
-                <dt className="wrap-anywhere" style={pt(text.label)}>
-                  {field.label}
-                </dt>
-                <dd className={cn('leading-tight font-bold wrap-anywhere tabular-nums', !twoInARow && 'ml-auto text-right')} style={pt(text.value)}>
-                  {field.shown}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <RollFields fields={fields} paper={paper} textSize={textSize} />
           {item.notes && <p className="wrap-anywhere">{item.notes}</p>}
         </div>
       ))}
       {/* The last piece already ends with a line when something follows it. */}
       <Notes notes={order.notes} ruled={false} />
     </RollPage>
+  )
+}
+
+function RollFields({ fields, paper, textSize }: { fields: ShownField[]; paper: RollPaper; textSize: SlipTextSize }) {
+  const text = ROLL_TEXT[textSize]
+  const twoInARow = valuesPerRow(paper, textSize) === 2
+  return (
+    <dl className={cn('grid gap-x-3 gap-y-1.5', twoInARow ? 'grid-cols-2' : 'grid-cols-1')}>
+      {fields.map((field) => (
+        <div
+          key={field.id}
+          className={cn(
+            'min-w-0',
+            !twoInARow && 'flex flex-wrap items-baseline justify-between gap-x-3',
+            twoInARow && takesWholeRow(paper, field.shown) && 'col-span-full',
+          )}
+        >
+          <dt className="wrap-anywhere" style={pt(text.label)}>
+            {field.label}
+          </dt>
+          <dd className={cn('leading-tight font-bold wrap-anywhere tabular-nums', !twoInARow && 'ml-auto text-right')} style={pt(text.value)}>
+            {field.shown}
+          </dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 
