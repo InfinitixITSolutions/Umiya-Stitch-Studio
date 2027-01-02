@@ -1,7 +1,7 @@
 import 'server-only'
 import { EXCEL_NOT_SAVED } from '@/lib/backup-status'
 import type { FieldType } from '@/lib/measurement-values'
-import type { PricingMode } from '@/lib/order-schema'
+import type { OrderFlow, PricingMode } from '@/lib/order-schema'
 import type { SlipPaper, SlipTextSize } from '@/lib/slip-paper'
 import { isUuid } from '@/server/customers'
 import type { DB } from '@/server/db'
@@ -58,8 +58,15 @@ export async function getPricingMode(db: DB): Promise<PricingMode> {
   return row?.pricing_mode === 'total' ? 'total' : 'item'
 }
 
+/** How new orders are typed. Saved orders keep the flow they were made in. */
+export async function getOrderFlow(db: DB): Promise<OrderFlow> {
+  const [row] = await db.query<{ order_flow: string }>('select order_flow from public.shop_settings where id = 1')
+  return row?.order_flow === 'simple' ? 'simple' : 'detailed'
+}
+
 export type ShopSettings = SlipSettings & {
   pricing: PricingMode
+  orderFlow: OrderFlow
   /** The slip number the next order gets. */
   nextSlipNo: number
   /** The latest backup run, and the latest one that worked (they differ after a failure). */
@@ -69,16 +76,24 @@ export type ShopSettings = SlipSettings & {
 
 /** Everything the Settings page shows besides the garments. */
 export async function getShopSettings(db: DB): Promise<ShopSettings> {
-  const [shop, pricing, slip, last, lastGood] = await Promise.all([
+  const [shop, pricing, orderFlow, slip, last, lastGood] = await Promise.all([
     getSlipSettings(db),
     getPricingMode(db),
+    getOrderFlow(db),
     db.rpc<number>('next_slip_no'),
     db.query<BackupRow>('select ran_at, ok, error from public.backup_runs order by ran_at desc limit 1'),
     db.query<BackupRow>('select ran_at, ok, error from public.backup_runs where ok order by ran_at desc limit 1'),
   ])
   if (slip.error) throw new Error(`Could not read the next slip number: ${slip.error.message}`)
 
-  return { ...shop, pricing, nextSlipNo: slip.data, lastBackup: last.map(toBackupRun)[0] ?? null, lastGoodBackup: lastGood.map(toBackupRun)[0] ?? null }
+  return {
+    ...shop,
+    pricing,
+    orderFlow,
+    nextSlipNo: slip.data,
+    lastBackup: last.map(toBackupRun)[0] ?? null,
+    lastGoodBackup: lastGood.map(toBackupRun)[0] ?? null,
+  }
 }
 
 export type SettingsGarment = { id: string; name: string; archived: boolean; fieldCount: number }

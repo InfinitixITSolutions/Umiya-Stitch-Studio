@@ -10,6 +10,7 @@ import { BackupLine } from './backup-line'
 import { DownloadExcel } from './download-excel'
 import { GarmentList } from './garment-list'
 import { LogOut } from './log-out'
+import { OrderFlowPicker } from './order-flow-picker'
 import { ShopDetails } from './shop-details'
 import { ShopLogo } from './shop-logo'
 import { PricingSwitch } from './pricing-switch'
@@ -54,6 +55,9 @@ async function Settings() {
       </Section>
       <Section label="Tailors" hint="Pick one when you book an order. It is kept in the system, not printed on the slip.">
         <TailorList tailors={tailors} />
+      </Section>
+      <Section label="Booking orders">
+        <OrderFlowPicker flow={shop.orderFlow} />
       </Section>
       <Section label="Pricing">
         <PricingSwitch pricing={shop.pricing} />

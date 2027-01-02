@@ -19,6 +19,11 @@ export const MAX_TAILOR_NAME = 40
 /** How the shop prices an order: each item has a rate, or the whole order has one amount. */
 export const PRICING_MODES = ['item', 'total'] as const
 export type PricingMode = (typeof PRICING_MODES)[number]
+
+/** How an order is typed: items, then each garment's measurements, then payment; or one measurement sheet, then quantity and payment. */
+export const ORDER_FLOWS = ['detailed', 'simple'] as const
+export type OrderFlow = (typeof ORDER_FLOWS)[number]
+
 export const MAX_ITEMS = 50
 
 /** What the order form says next to a field. The order actions turn database errors into these too. */

@@ -5,6 +5,7 @@ import { GarmentList } from '@/app/(app)/settings/garment-list'
 import { FieldList } from '@/app/(app)/settings/garments/[garmentId]/field-list'
 import { SlipStart } from '@/app/(app)/settings/slip-start'
 import { TailorList } from '@/app/(app)/settings/tailor-list'
+import { OrderFlowPicker } from '@/app/(app)/settings/order-flow-picker'
 import { PricingSwitch } from '@/app/(app)/settings/pricing-switch'
 import { SlipPaperPicker } from '@/app/(app)/settings/slip-paper-picker'
 import { SlipToggles } from '@/app/(app)/settings/slip-toggles'
@@ -29,6 +30,7 @@ const actions = vi.hoisted(() => ({
   reorderFieldsAction: vi.fn(),
   setToggleAction: vi.fn(),
   setPricingModeAction: vi.fn(),
+  setOrderFlowAction: vi.fn(),
   setSlipPaperAction: vi.fn(),
   setSlipTextSizeAction: vi.fn(),
   addTailorAction: vi.fn(),
@@ -503,6 +505,34 @@ describe('Pricing', () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Not saved. Check internet and try again.'))
     await waitFor(() => expect(screen.getByRole('switch', { name: 'One total per order' })).toBeChecked())
+  })
+})
+
+describe('Order flow', () => {
+  const pressed = () =>
+    within(screen.getByRole('group', { name: 'Order flow' })).getAllByRole('button', { pressed: true }).map((button) => button.textContent)
+
+  it('switches to Simple at once and saves it', async () => {
+    actions.setOrderFlowAction.mockImplementation(stillSaving)
+    const user = userEvent.setup()
+    render(<OrderFlowPicker flow="detailed" />)
+    expect(pressed()).toEqual(['Detailed'])
+
+    await user.click(screen.getByRole('button', { name: 'Simple' }))
+
+    expect(pressed()).toEqual(['Simple'])
+    expect(actions.setOrderFlowAction).toHaveBeenCalledWith('simple')
+  })
+
+  it('goes back when it was not saved', async () => {
+    actions.setOrderFlowAction.mockResolvedValue({ ok: false, error: 'Not saved. Check internet and try again.' })
+    const user = userEvent.setup()
+    render(<OrderFlowPicker flow="detailed" />)
+
+    await user.click(screen.getByRole('button', { name: 'Simple' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Not saved. Check internet and try again.'))
+    await waitFor(() => expect(pressed()).toEqual(['Detailed']))
   })
 })
 
