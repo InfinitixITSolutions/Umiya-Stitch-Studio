@@ -6,8 +6,17 @@
  */
 import { z } from 'zod'
 import { storedValueSchema } from './measurement-schema'
+import type { SheetPerson } from './measurement-sheet'
 import { formatRupees } from './money'
-import { fromFormText, toFormText, type FieldDef, type GarmentDef, type StoredValue, type StoredValues } from './measurement-values'
+import {
+  fromFormText,
+  snapshotValues,
+  toFormText,
+  type FieldDef,
+  type GarmentDef,
+  type StoredValue,
+  type StoredValues,
+} from './measurement-values'
 import {
   computeTotals,
   MAX_AMOUNT_PAISE,
@@ -15,10 +24,13 @@ import {
   MAX_ITEMS,
   MAX_QTY,
   MAX_TAILOR_NAME,
+  ORDER_FLOWS,
   ORDER_MESSAGES,
   PAYMENT_METHODS,
   PRICING_MODES,
+  type OrderFlow,
   type OrderInput,
+  type OrderSheetInput,
   type OrderTotals,
   type PricingMode,
 } from './order-schema'
@@ -44,6 +56,8 @@ const draftSchema = z.object({
   step: z.literal([1, 2, 3]),
   /** How the shop priced orders when this was typed. Drafts saved before one-total orders existed were item-priced. */
   pricing: z.enum(PRICING_MODES).default('item'),
+  /** The flow this was typed in. Drafts saved before there were two are Detailed. */
+  flow: z.enum(ORDER_FLOWS).default('detailed'),
   items: z.array(draftItemSchema).max(MAX_ITEMS),
   /** Measurement text typed on this order, by card (`groupKey`) and field id. Untouched fields follow the baseline. */
   measureTexts: z.record(z.string(), z.record(z.string(), z.string())),
@@ -78,13 +92,17 @@ export function newClientRef(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
+/** The Simple flow has steps 2 and 3 only: the measurements, then quantity with the payment. */
+const FIRST_STEP: Record<OrderFlow, OrderStep> = { detailed: 1, simple: 2 }
+
 /** A new, empty order. Its clientRef stays with it until it is saved. */
-export function emptyDraft(accountId: string, pricing: PricingMode = 'item'): OrderDraft {
+export function emptyDraft(accountId: string, pricing: PricingMode = 'item', flow: OrderFlow = 'detailed'): OrderDraft {
   return {
     clientRef: newClientRef(),
     accountId,
-    step: 1,
+    step: FIRST_STEP[flow],
     pricing,
+    flow,
     items: [],
     measureTexts: {},
     bookingDate: '',
@@ -100,9 +118,11 @@ export function emptyDraft(accountId: string, pricing: PricingMode = 'item'): Or
   }
 }
 
-/** Nothing worth keeping has been entered. */
+/** Nothing worth keeping has been entered. In the Simple flow the measurements come first, so they count. */
 export function isBlankDraft(draft: OrderDraft): boolean {
-  return draft.items.length === 0 && !draft.notes.trim() && !draft.deliveryDate && !draft.advancePaise && !draft.adjustmentPaise && !draft.totalPaise
+  const measured =
+    draft.flow === 'simple' && Object.values(draft.measureTexts).some((texts) => Object.values(texts).some((text) => text.trim() !== ''))
+  return !measured && draft.items.length === 0 && !draft.notes.trim() && !draft.deliveryDate && !draft.advancePaise && !draft.adjustmentPaise && !draft.totalPaise
 }
 
 export const draftKey = (accountId: string) => `umiya:order-draft:${accountId}:${DRAFT_VERSION}`
@@ -164,6 +184,11 @@ export function matchPricing(draft: OrderDraft, pricing: PricingMode): { draft: 
   }
 }
 
+/** A restored draft in the flow the shop uses now. Both flows keep what is typed the same way, so nothing is lost. */
+export function matchFlow(draft: OrderDraft, flow: OrderFlow): OrderDraft {
+  return draft.flow === flow ? draft : { ...draft, flow, step: FIRST_STEP[flow] }
+}
+
 /** "Shirt", or what an "Other" line is called ("Other item" until it is named). */
 export function itemDisplayName(item: Pick<DraftItem, 'garmentTypeId' | 'itemName'>, garments: readonly GarmentDef[]): string {
   if (item.garmentTypeId === null) return item.itemName.trim() || 'Other item'
@@ -189,6 +214,35 @@ export function measureGroups(items: readonly DraftItem[], garments: readonly Ga
     else groups.set(key, { key, personId: item.personId, garment, qty: item.qty })
   }
   return [...groups.values()]
+}
+
+/** Every garment a person can be measured for, for the sheet of the Simple flow. */
+export function sheetGroups(personId: string, garments: readonly GarmentDef[]): MeasureGroup[] {
+  return garments
+    .filter((garment) => garment.fields.length > 0)
+    .map((garment) => ({ key: groupKey(personId, garment.id), personId, garment, qty: 0 }))
+}
+
+/**
+ * Where the sheet starts when a Simple order is edited: as it was saved. Someone not on the saved sheet
+ * starts from their current measurements. A garment left blank at booking stays blank, so saving an
+ * untouched order changes nothing.
+ */
+export function sheetBaselines(
+  sheet: readonly SheetPerson[],
+  current: Record<string, StoredValues>,
+  garments: readonly GarmentDef[],
+): Record<string, StoredValues> {
+  const onSheet = new Set(sheet.map((person) => person.personId))
+  const inUse = new Set(garments.map((garment) => garment.id))
+  const others = Object.entries(current).filter(([key]) => {
+    const [personId, garmentTypeId] = key.split(':')
+    return !onSheet.has(personId) && inUse.has(garmentTypeId)
+  })
+  const saved = sheet.flatMap((person) =>
+    person.garments.map((garment) => [groupKey(person.personId, garment.garmentTypeId), snapshotValues(garment)] as const),
+  )
+  return Object.fromEntries([...others, ...saved])
 }
 
 /** The text each field of a card starts from: the person's current measurements (or, when editing, the order's own). */
@@ -289,6 +343,10 @@ export type BuildContext = {
    * so an untouched item keeps its frozen measurements exactly.
    */
   keepHiddenValues: boolean
+  /** Simple flow: the family members on this mobile number, in their order. */
+  selectable?: readonly string[]
+  /** Simple flow, editing: who is on the sheet saved with the order. */
+  onSheet?: readonly string[]
 }
 
 function hiddenValues(baseline: StoredValues, fields: readonly FieldDef[]): Record<string, StoredValue> {
@@ -314,6 +372,42 @@ function itemValues(
   const shown = garment ? cardValues(fields, cardTexts(draft, key, fields, baseline)) : {}
   const values = { ...(context.keepHiddenValues ? hiddenValues(baseline, fields) : {}), ...shown }
   return Object.keys(values).length > 0 ? values : null
+}
+
+/**
+ * The sheet to save: everyone with a line on the order, everyone whose measurements were changed, and
+ * whoever is already on the saved sheet. Someone who moved to another mobile number is left out, unless
+ * they have a line (the save then says so).
+ */
+export function buildSheet(draft: OrderDraft, context: BuildContext): OrderSheetInput {
+  const ordering = new Set(draft.items.map((item) => item.personId))
+  const onSheet = new Set(context.onSheet ?? [])
+  const changed = (personId: string) =>
+    sheetGroups(personId, context.garments).some(({ key, garment: { fields } }) =>
+      cardChanged(fields, cardTexts(draft, key, fields, context.baselines[key]), startTexts(fields, context.baselines[key])),
+    )
+  const people = [...new Set([...(context.selectable ?? []), ...ordering])].filter(
+    (personId) => ordering.has(personId) || onSheet.has(personId) || changed(personId),
+  )
+  const byId = new Map(context.garments.map((garment) => [garment.id, garment]))
+
+  return people.map((personId) => {
+    const ids = new Set(byId.keys())
+    if (context.keepHiddenValues) {
+      // Garments archived since the order was booked stay on its sheet.
+      for (const key of Object.keys(context.baselines)) {
+        const [owner, garmentTypeId] = key.split(':')
+        if (owner === personId) ids.add(garmentTypeId)
+      }
+    }
+    return {
+      personId,
+      garments: [...ids].flatMap((garmentTypeId) => {
+        const values = itemValues(draft, personId, garmentTypeId, byId.get(garmentTypeId), context)
+        return values ? [{ garmentTypeId, values }] : []
+      }),
+    }
+  })
 }
 
 /** The order to send. Call it once the step checks pass (an empty rate is sent as ₹0: the price is set later). */
@@ -348,5 +442,6 @@ export function buildOrderInput(draft: OrderDraft, context: BuildContext): Order
     }),
     advancePaise: draft.advancePaise ?? 0,
     advanceMethod: draft.advanceMethod,
+    ...(draft.flow === 'simple' ? { sheet: buildSheet(draft, context) } : {}),
   }
 }

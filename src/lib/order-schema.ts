@@ -85,6 +85,15 @@ export const orderItemSchema = z
     }
   })
 
+/** Every measurement of everyone on a Simple order, garments that are not ordered included. */
+export const orderSheetSchema = z.array(
+  z.object({
+    personId: z.guid(),
+    garments: z.array(z.object({ garmentTypeId: z.guid(), values: measurementValuesSchema })),
+  }),
+)
+export type OrderSheetInput = z.infer<typeof orderSheetSchema>
+
 const orderFields = {
   accountId: z.guid(),
   bookingDate: z.iso.date({ error: ORDER_MESSAGES.bookingDate }),
@@ -105,6 +114,8 @@ const orderFields = {
   tailorName: z.string().trim().max(MAX_TAILOR_NAME, ORDER_MESSAGES.tailorName).nullable().default(null),
   notes: z.string().trim().max(500, ORDER_MESSAGES.notes),
   items: z.array(orderItemSchema).min(1, ORDER_MESSAGES.noItems).max(MAX_ITEMS, ORDER_MESSAGES.tooManyItems),
+  /** Only on a Simple order. Left out, a new order is a Detailed one and an edit keeps the sheet it has. */
+  sheet: orderSheetSchema.optional(),
 }
 
 type CheckedOrder = {
