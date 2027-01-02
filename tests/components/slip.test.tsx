@@ -59,6 +59,7 @@ function order(over: Partial<OrderDetail> = {}): OrderDetail {
     balancePaise: 180000,
     items: [item(), item({ id: 'i2', name: 'Pant', qty: 1, ratePaise: 120000 })],
     payments: [],
+    sheet: null,
     ...over,
   }
 }

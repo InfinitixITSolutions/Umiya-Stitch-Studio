@@ -13,6 +13,7 @@ import {
   type OrderEditInput,
   type OrderInput,
   type OrderItemInput,
+  type OrderSheetInput,
   type PaymentInput,
 } from '@/lib/order-schema'
 import { ORDER_STATUSES, type OrderStatus } from '@/lib/order-status'
@@ -63,6 +64,16 @@ function rpcItems(items: OrderItemInput[]) {
   }))
 }
 
+/** The sheet in the shape create_order and update_order read; null when the order has none. */
+function rpcSheet(sheet: OrderSheetInput | undefined) {
+  return (
+    sheet?.map((person) => ({
+      person_id: person.personId,
+      garments: person.garments.map((garment) => ({ garment_type_id: garment.garmentTypeId, values: garment.values })),
+    })) ?? null
+  )
+}
+
 /**
  * Books a new order: slip number, items with their measurements, and the advance, in one
  * transaction. Saving the same order again (a double tap, a retry after a timeout) returns
@@ -89,6 +100,7 @@ export async function createOrderAction(input: OrderInput): Promise<ActionResult
     p_fixed_total_paise: order.fixedTotalPaise,
     p_tailor_id: order.tailorId,
     p_tailor_name: order.tailorName,
+    p_sheet: rpcSheet(order.sheet),
   })
   if (error) return orderFailure('create_order', error)
   const row = data[0]
@@ -118,6 +130,7 @@ export async function updateOrderAction(orderId: string, input: OrderEditInput):
     p_fixed_total_paise: changes.fixedTotalPaise,
     p_tailor_id: changes.tailorId,
     p_tailor_name: changes.tailorName,
+    p_sheet: rpcSheet(changes.sheet),
   })
   if (error) return orderFailure('update_order', error)
 

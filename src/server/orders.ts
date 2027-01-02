@@ -1,4 +1,5 @@
 import 'server-only'
+import { parseSheet, type SheetPerson } from '@/lib/measurement-sheet'
 import { parseSnapshot, type Snapshot } from '@/lib/measurement-values'
 import { statusesOf, type ListedOrder, type OrderFilter } from '@/lib/order-list'
 import type { PaymentMethod } from '@/lib/order-schema'
@@ -147,6 +148,8 @@ export type OrderDetail = {
   paidPaise: number
   balancePaise: number
   items: OrderItemDetail[]
+  /** Every measurement taken with a Simple order, per person; null for a Detailed order. */
+  sheet: SheetPerson[] | null
   /** Oldest first, the way they were paid. */
   payments: OrderPayment[]
 }
@@ -169,9 +172,13 @@ export async function getOrder(db: DB, orderId: string): Promise<OrderDetail | n
       notes: string
       updated_at: string
       mobile: string | null
+      measurement_sheet: unknown
+      sheet_names: Record<string, string> | null
     }>(
       `select o.id, o.slip_no, o.status, o.account_id, o.booking_date, o.delivery_date, o.adjustment_paise,
-              o.fixed_total_paise, o.tailor_id, o.tailor_name, o.notes, o.updated_at, a.mobile
+              o.fixed_total_paise, o.tailor_id, o.tailor_name, o.notes, o.updated_at, a.mobile, o.measurement_sheet,
+              (select jsonb_object_agg(p.id, p.name) from public.people p
+                where p.id::text in (select s ->> 'person_id' from jsonb_array_elements(o.measurement_sheet) s)) as sheet_names
          from public.orders o left join public.accounts a on a.id = o.account_id
         where o.id = $1`,
       [orderId],
@@ -237,6 +244,7 @@ export async function getOrder(db: DB, orderId: string): Promise<OrderDetail | n
       deliveredAt: item.delivered_at,
       snapshot: parseSnapshot(item.measurements),
     })),
+    sheet: parseSheet(row.measurement_sheet, row.sheet_names ?? {}),
     payments: payments.map((payment) => ({
       id: payment.id,
       amountPaise: payment.amount_paise,
