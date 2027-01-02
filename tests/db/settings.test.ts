@@ -91,3 +91,13 @@ it('prints on A5 with large text until the shop picks something else, and takes 
     await expect(q(`update shop_settings set slip_text_size = 'huge'`)).rejects.toThrow(/check/)
   })
 })
+
+it('books orders the detailed way until the shop picks Simple, and takes only the flows it knows', async () => {
+  await withUser({ member: true }, async (q) => {
+    const [row] = await q(`select column_default from information_schema.columns
+      where table_name = 'shop_settings' and column_name = 'order_flow'`)
+    expect(row?.column_default).toContain('detailed')
+    await q(`update shop_settings set order_flow = 'simple'`)
+    await expect(q(`update shop_settings set order_flow = 'quick'`)).rejects.toThrow(/check/)
+  })
+})
