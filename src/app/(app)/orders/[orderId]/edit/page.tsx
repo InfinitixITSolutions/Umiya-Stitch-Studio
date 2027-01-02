@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { todayIso } from '@/lib/dates'
 import { snapshotValues, type StoredValues } from '@/lib/measurement-values'
 import { formatMobile } from '@/lib/mobile'
-import { groupKey } from '@/lib/order-draft'
+import { groupKey, sheetBaselines } from '@/lib/order-draft'
 import { isLocked } from '@/lib/order-status'
 import { getCustomer, getMeasurementBaselines } from '@/server/customers'
 import { listGarments } from '@/server/garments'
@@ -88,7 +88,10 @@ async function EditOrder({ params }: Pick<Props, 'params'>) {
         personNames={personNames}
         garments={garments}
         tailors={tailors}
-        baselines={{ ...current, ...saved }}
+        baselines={order.sheet ? sheetBaselines(order.sheet, current, garments) : { ...current, ...saved }}
+        // An order is edited the way it was made, whatever the shop setting is now.
+        flow={order.sheet ? 'simple' : 'detailed'}
+        onSheet={order.sheet?.map((person) => person.personId)}
         initialPersonId={people.find((person) => person.id === order.items[0]?.personId)?.id ?? people[0]?.id ?? order.items[0].personId}
         today={todayIso()}
         // An order keeps the way it was priced, whatever the shop setting is now.

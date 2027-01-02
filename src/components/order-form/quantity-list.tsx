@@ -123,7 +123,7 @@ export function QuantityList(props: Props) {
 
       <Button type="button" variant="outline" size="lg" onClick={onAddOther} className="border-dashed">
         <PlusIcon aria-hidden />
-        Other
+        Other item
       </Button>
 
       {others.length > 0 && (

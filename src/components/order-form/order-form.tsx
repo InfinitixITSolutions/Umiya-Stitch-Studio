@@ -25,11 +25,13 @@ import {
   itemDisplayName,
   itemsStepErrors,
   loadDraft,
+  matchFlow,
   matchPricing,
   measureGroups,
   newClientRef,
   paymentStepErrors,
   saveDraft,
+  sheetGroups,
   startTexts,
   type DraftItem,
   type FormErrors,
@@ -37,11 +39,13 @@ import {
   type OrderDraft,
   type OrderStep,
 } from '@/lib/order-draft'
-import { MAX_QTY, orderEditSchema, orderInputSchema, saveErrorMessage, type PricingMode } from '@/lib/order-schema'
+import { MAX_QTY, orderEditSchema, orderInputSchema, saveErrorMessage, type OrderFlow, type PricingMode } from '@/lib/order-schema'
 import { cn } from '@/lib/utils'
 import { ItemsStep, type OrderPerson } from './items-step'
 import { measureCardPrefix, MeasureStep, type MeasureCard } from './measure-step'
 import { PaymentStep } from './payment-step'
+import { QuantityList } from './quantity-list'
+import { SheetStep } from './sheet-step'
 import type { OrderTailor } from './tailor-picker'
 
 export type { OrderPerson, OrderTailor }
@@ -94,18 +98,27 @@ export type OrderFormProps = {
    * setting; an edit follows the order itself. Defaults to each item.
    */
   pricing?: PricingMode
+  /** How the order is typed. A new order follows the shop's setting; an edit follows the order itself. */
+  flow?: OrderFlow
+  /** Editing a Simple order: who is on the sheet saved with it. */
+  onSheet?: string[]
   order?: EditableOrder
 }
 
-const STEP_NAMES: Record<OrderStep, string> = { 1: 'Items', 2: 'Measurements', 3: 'Dates & payment' }
+/** The Simple flow has no step 1: garments are counted on the last page. */
+const STEP_NAMES: Record<OrderFlow, Record<OrderStep, string>> = {
+  detailed: { 1: 'Items', 2: 'Measurements', 3: 'Dates & payment' },
+  simple: { 1: 'Items', 2: 'Measurements', 3: 'Quantity & payment' },
+}
 /** Autosave waits for a short pause in typing. */
 const DRAFT_DELAY_MS = 500
 
 const noSubscribe = () => () => {}
 
 /**
- * A new order, or changes to an open one, in three steps on one page: items,
- * measurements, then dates and payment. A new order is kept in this phone's storage
+ * A new order, or changes to an open one, in steps on one page. Detailed: items, each
+ * garment's measurements, then dates and payment. Simple: every measurement on one sheet,
+ * then quantity with the dates and payment. A new order is kept in this phone's storage
  * while it is typed, so a failed save, a closed tab or a reload loses nothing.
  */
 export function OrderForm(props: OrderFormProps) {
@@ -123,6 +136,7 @@ function keepDraft(accountId: string, draft: OrderDraft) {
 function startingDraft(
   { mode, accountId, order, tailors }: OrderFormProps,
   pricing: PricingMode,
+  flow: OrderFlow,
 ): { draft: OrderDraft; restored: boolean; notice: string | null } {
   const listed = (tailorId: string | null) => (tailors.some((tailor) => tailor.id === tailorId) ? tailorId : null)
   if (mode === 'edit' && order) {
@@ -132,7 +146,7 @@ function startingDraft(
       restored: false,
       notice: null,
       draft: {
-        ...emptyDraft(accountId, pricing),
+        ...emptyDraft(accountId, pricing, flow),
         items: order.items.map((item) => ({ key: item.id, ...item })),
         bookingDate: order.bookingDate,
         deliveryDate: order.deliveryDate,
@@ -147,24 +161,26 @@ function startingDraft(
   }
   const saved = loadDraft(accountId)
   if (saved && !isBlankDraft(saved)) {
-    // The shop's setting may have changed since this was typed.
+    // The shop's settings may have changed since this was typed.
     const { draft, notice } = matchPricing(saved, pricing)
     // The tailor may have been deleted in Settings since this was typed.
-    return { draft: { ...draft, tailorId: listed(draft.tailorId) }, restored: true, notice }
+    return { draft: { ...matchFlow(draft, flow), tailorId: listed(draft.tailorId) }, restored: true, notice }
   }
-  return { draft: emptyDraft(accountId, pricing), restored: false, notice: null }
+  return { draft: emptyDraft(accountId, pricing, flow), restored: false, notice: null }
 }
 
 const without = (errors: FormErrors, keys: string[]) =>
   keys.some((key) => key in errors) ? Object.fromEntries(Object.entries(errors).filter(([key]) => !keys.includes(key))) : errors
 
-/** Errors from the schema name measurement values as "items.0.values.<field>"; the cards know them by field. */
+/** Errors from the schema name values as "items.0.values.<field>" or "sheet.0.garments.1.values.<field>"; the pages know them by field. */
 function normalizeErrors(errors: Record<string, string>): FormErrors {
-  return Object.fromEntries(Object.entries(errors).map(([key, message]) => [key.replace(/^items\.\d+\.values\./, 'values.'), message]))
+  return Object.fromEntries(
+    Object.entries(errors).map(([key, message]) => [key.replace(/^(?:items\.\d+|sheet\.\d+\.garments\.\d+)\.values\./, 'values.'), message]),
+  )
 }
 
-function stepOfError(key: string): OrderStep {
-  if (key === 'items' || key.startsWith('items.')) return 1
+function stepOfError(key: string, flow: OrderFlow): OrderStep {
+  if (key === 'items' || key.startsWith('items.')) return flow === 'simple' ? 3 : 1
   if (key.startsWith('values.')) return 2
   return 3
 }
@@ -172,10 +188,12 @@ function stepOfError(key: string): OrderStep {
 function OrderFormBody(props: OrderFormProps) {
   const { mode, accountId, people, personNames, garments, tailors, baselines, initialPersonId, today, order } = props
   const pricing = props.pricing ?? 'item'
+  const flow = props.flow ?? 'detailed'
+  const simple = flow === 'simple'
   const router = useRouter()
   const goBack = useGoBack(order ? `/orders/${order.orderId}` : `/customers/${accountId}`)
   const formId = useId()
-  const [initial] = useState(() => startingDraft(props, pricing))
+  const [initial] = useState(() => startingDraft(props, pricing, flow))
   const [draft, setDraft] = useState(initial.draft)
   const [restored, setRestored] = useState(initial.restored)
   const [pricingNotice, setPricingNotice] = useState(initial.notice)
@@ -245,7 +263,7 @@ function OrderFormBody(props: OrderFormProps) {
   })
 
   function startFresh() {
-    const fresh = emptyDraft(accountId, pricing)
+    const fresh = emptyDraft(accountId, pricing, flow)
     latest.current = fresh
     saved.current = false
     saving.current = false
@@ -259,8 +277,13 @@ function OrderFormBody(props: OrderFormProps) {
     setActivePersonId(initialPersonId)
   }
 
-  const groups = measureGroups(draft.items, garments)
-  const steps: OrderStep[] = groups.length > 0 ? [1, 2, 3] : [1, 3]
+  // Someone with a line may have been archived since: they still need a chip, and their sheet.
+  const sheetPeople = [...people]
+  for (const { personId } of draft.items) {
+    if (!sheetPeople.some((person) => person.id === personId)) sheetPeople.push({ id: personId, name: personNames[personId] ?? '' })
+  }
+  const groups = simple ? sheetPeople.flatMap((person) => sheetGroups(person.id, garments)) : measureGroups(draft.items, garments)
+  const steps: OrderStep[] = simple ? [2, 3] : groups.length > 0 ? [1, 2, 3] : [1, 3]
   const step: OrderStep = steps.includes(draft.step) ? draft.step : 3
   const previous = steps[steps.indexOf(step) - 1]
   const showPeople = new Set([...people.map((person) => person.id), ...draft.items.map((item) => item.personId)]).size > 1
@@ -310,6 +333,16 @@ function OrderFormBody(props: OrderFormProps) {
     setDraft((current) => ({ ...current, items: current.items.filter((item) => item.key !== key) }))
   }
 
+  /** The Simple flow's − 0 +: counting a garment puts it on the order, and 0 takes it off. */
+  function changeQty(garmentTypeId: string, key: string | null, qty: number) {
+    if (key !== null) return qty < 1 ? removeItem(key) : changeItem(key, { qty })
+    if (qty < 1) return
+    clearItemErrors()
+    const itemName = garments.find((garment) => garment.id === garmentTypeId)?.name ?? ''
+    const item: DraftItem = { key: newClientRef(), personId: activePersonId, garmentTypeId, itemName, qty, ratePaise: null, notes: '' }
+    setDraft((current) => ({ ...current, items: [...current.items, item] }))
+  }
+
   function changeMeasure(key: string, fieldId: string, text: string) {
     setErrors((current) => without(current, [`values.${fieldId}`]))
     setDraft((current) => ({
@@ -344,6 +377,7 @@ function OrderFormBody(props: OrderFormProps) {
       return itemField[2] === 'itemName' ? `${formId}-name-${item.key}` : `${formId}-rate-${item.key}`
     }
     const inputs: Record<string, string> = {
+      items: `${formId}-items`, // the message itself, in the Simple flow's quantity list
       bookingDate: `${formId}-booking`,
       deliveryDate: `${formId}-delivery`,
       adjustmentPaise: `${formId}-adjustment`,
@@ -354,9 +388,17 @@ function OrderFormBody(props: OrderFormProps) {
     return inputs[errorKey] ?? null
   }
 
+  /** The Simple flow shows one person's lines at a time: bring up the one the error is on. */
+  function showPersonOf(errorKey: string) {
+    const line = /^items\.(\d+)\./.exec(errorKey)
+    const item = line ? draft.items[Number(line[1])] : undefined
+    if (simple && item) setActivePersonId(item.personId)
+  }
+
   function showErrors(found: FormErrors) {
     setErrors(found)
     const first = Object.keys(found)[0]
+    if (first) showPersonOf(first)
     focusTarget.current = first ? inputIdFor(first) : null
   }
 
@@ -373,6 +415,7 @@ function OrderFormBody(props: OrderFormProps) {
       if (invalid) {
         setMeasureTried(true)
         setOpenCards((current) => ({ ...current, [group.key]: true }))
+        if (simple) setActivePersonId(group.personId)
         focusTarget.current = measureFieldId(measureCardPrefix(formId, group.key), invalid.id)
         return
       }
@@ -388,7 +431,7 @@ function OrderFormBody(props: OrderFormProps) {
       return
     }
     const found = normalizeErrors(failure.fieldErrors)
-    const target = Math.min(...Object.keys(found).map(stepOfError)) as OrderStep
+    const target = Math.min(...Object.keys(found).map((key) => stepOfError(key, flow))) as OrderStep
     setErrors(found)
     if (target === 2) {
       setMeasureTried(true)
@@ -398,8 +441,15 @@ function OrderFormBody(props: OrderFormProps) {
           setOpenCards((current) => ({ ...current, [group.key]: true }))
         }
       }
+      if (simple) {
+        const owner = groups.find((group) =>
+          group.garment.fields.some((field) => fieldIds.includes(field.id) && textsOf(group)[field.id]?.trim()),
+        )
+        if (owner) setActivePersonId(owner.personId)
+      }
     }
     if (target !== step) goTo(target)
+    showPersonOf(Object.keys(found)[0])
     focusTarget.current = inputIdFor(Object.keys(found)[0])
     toast.error(saveErrorMessage('check_fields'))
   }
@@ -419,10 +469,18 @@ function OrderFormBody(props: OrderFormProps) {
 
   function save() {
     if (saving.current) return
-    const found = paymentStepErrors(draft, today, pricing)
+    const found = { ...(simple ? itemsStepErrors(draft) : {}), ...paymentStepErrors(draft, today, pricing) }
     if (Object.keys(found).length > 0) return showErrors(found)
 
-    const input = buildOrderInput(draft, { garments, baselines, today, pricing, keepHiddenValues: mode === 'edit' })
+    const input = buildOrderInput(draft, {
+      garments,
+      baselines,
+      today,
+      pricing,
+      keepHiddenValues: mode === 'edit',
+      selectable: people.map((person) => person.id),
+      onSheet: props.onSheet,
+    })
 
     if (mode === 'edit' && order) {
       // The schema keeps only what an edit may change (no client ref, no advance).
@@ -478,7 +536,7 @@ function OrderFormBody(props: OrderFormProps) {
 
   return (
     <div className="flex flex-1 flex-col">
-      <StepHeader steps={steps} step={step} />
+      <StepHeader flow={flow} steps={steps} step={step} />
 
       {restored && (
         <div role="status" className="mx-4 mt-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 py-1 pr-1 pl-4 text-amber-950">
@@ -512,7 +570,21 @@ function OrderFormBody(props: OrderFormProps) {
             onRemove={removeItem}
           />
         )}
-        {step === 2 && (
+        {step === 2 && simple && (
+          <SheetStep
+            formId={formId}
+            headingRef={headingRef}
+            people={sheetPeople}
+            activePersonId={activePersonId}
+            groups={groups.filter((group) => group.personId === activePersonId)}
+            textsOf={textsOf}
+            showInvalid={measureTried}
+            fieldErrors={measureErrors}
+            onActivePerson={setActivePersonId}
+            onChange={changeMeasure}
+          />
+        )}
+        {step === 2 && !simple && (
           <MeasureStep
             formId={formId}
             headingRef={headingRef}
@@ -526,20 +598,41 @@ function OrderFormBody(props: OrderFormProps) {
           />
         )}
         {step === 3 && (
-          <PaymentStep
-            formId={formId}
-            headingRef={headingRef}
-            mode={mode}
-            pricing={pricing}
-            draft={draft}
-            tailors={tailors}
-            today={today}
-            lines={lines}
-            totals={totals}
-            paidPaise={paidPaise}
-            errors={errors}
-            onChange={changeDetails}
-          />
+          <div className="grid gap-6">
+            {simple && (
+              <QuantityList
+                formId={formId}
+                headingRef={headingRef}
+                items={draft.items}
+                pricing={pricing}
+                people={sheetPeople}
+                personNames={personNames}
+                garments={garments}
+                activePersonId={activePersonId}
+                errors={errors}
+                focusKey={focusKey}
+                onActivePerson={setActivePersonId}
+                onQty={changeQty}
+                onAddOther={() => addItem(null)}
+                onChange={changeItem}
+                onRemove={removeItem}
+              />
+            )}
+            <PaymentStep
+              formId={formId}
+              headingRef={simple ? null : headingRef}
+              mode={mode}
+              pricing={pricing}
+              draft={draft}
+              tailors={tailors}
+              today={today}
+              lines={lines}
+              totals={totals}
+              paidPaise={paidPaise}
+              errors={errors}
+              onChange={changeDetails}
+            />
+          </div>
         )}
       </div>
 
@@ -556,7 +649,7 @@ function OrderFormBody(props: OrderFormProps) {
               type="button"
               variant="outline"
               size="lg"
-              aria-label={`Back to ${STEP_NAMES[previous]}`}
+              aria-label={`Back to ${STEP_NAMES[flow][previous]}`}
               disabled={pending}
               onClick={() => goTo(previous)}
             >
@@ -594,11 +687,12 @@ function OrderFormBody(props: OrderFormProps) {
   )
 }
 
-function StepHeader({ steps, step }: { steps: OrderStep[]; step: OrderStep }) {
+function StepHeader({ flow, steps, step }: { flow: OrderFlow; steps: OrderStep[]; step: OrderStep }) {
+  const shown: readonly OrderStep[] = flow === 'simple' ? [2, 3] : [1, 2, 3]
   return (
     <nav aria-label="Order steps" className="border-b px-4 pt-2 pb-2.5">
-      <ol className="grid grid-cols-3 gap-2">
-        {([1, 2, 3] as const).map((n) => {
+      <ol className={cn('grid gap-2', flow === 'simple' ? 'grid-cols-2' : 'grid-cols-3')}>
+        {shown.map((n, index) => {
           const used = steps.includes(n)
           return (
             <li
@@ -608,7 +702,7 @@ function StepHeader({ steps, step }: { steps: OrderStep[]; step: OrderStep }) {
             >
               <span aria-hidden className={cn('h-1 rounded-full', used && n <= step ? 'bg-primary' : 'bg-muted')} />
               <span className={n === step ? 'font-semibold' : 'text-muted-foreground'}>
-                <span className="tabular-nums">{n}</span> {STEP_NAMES[n]}
+                <span className="tabular-nums">{index + 1}</span> {STEP_NAMES[flow][n]}
               </span>
             </li>
           )
