@@ -27,8 +27,8 @@ const input: OrderInput = {
   advancePaise: 0,
   advanceMethod: 'cash',
 }
-const sheet = [{ personId: PERSON, garments: [{ garmentTypeId: KURTA, values }] }]
-const sent = [{ person_id: PERSON, garments: [{ garment_type_id: KURTA, values }] }]
+const sheet = [{ personId: PERSON, garments: [{ garmentTypeId: KURTA, values, changed: false }] }]
+const sent = [{ person_id: PERSON, garments: [{ garment_type_id: KURTA, values, changed: false }] }]
 
 beforeEach(() => {
   rpc.mockReset()

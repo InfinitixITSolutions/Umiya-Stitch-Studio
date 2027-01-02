@@ -139,6 +139,24 @@ it('an edit saves only the garment that changed as the new current measurements'
   })
 })
 
+it('a garment that was not changed on the form never replaces the current measurements, ordered or not', async () => {
+  await withUser({ member: true }, async (q) => {
+    const c = await setUp(q)
+    // Measured again on another phone while this order was being typed.
+    await measureAgain(q, c.personId, c.shirt, c.chest, 36)
+    await measureAgain(q, c.personId, c.kurta, c.kurtaLength, 41)
+    const [person] = sheetOf(c, 33.5, 39.5)
+    const untouched = [{ ...person, garments: person.garments.map((garment) => ({ ...garment, changed: false })) }]
+
+    const orderId = await book(q, c, [kurtaItem(c, 39.5)], untouched)
+
+    expect(await current(q, c.personId, c.shirt)).toEqual({ [c.chest]: inches(36) })
+    expect(await current(q, c.personId, c.kurta)).toEqual({ [c.kurtaLength]: inches(41) })
+    // The order still keeps what was on its sheet.
+    expect((await savedSheet(q, orderId))[0].garments[0].fields[0].value).toEqual(inches(33.5))
+  })
+})
+
 it('keeps the sheet when update_order is called without one', async () => {
   await withUser({ member: true }, async (q) => {
     const c = await setUp(q)

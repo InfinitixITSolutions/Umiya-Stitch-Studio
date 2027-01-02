@@ -89,7 +89,14 @@ export const orderItemSchema = z
 export const orderSheetSchema = z.array(
   z.object({
     personId: z.guid(),
-    garments: z.array(z.object({ garmentTypeId: z.guid(), values: measurementValuesSchema })),
+    garments: z.array(
+      z.object({
+        garmentTypeId: z.guid(),
+        values: measurementValuesSchema,
+        /** Typed on this order. Only these become the person's new current measurements. */
+        changed: z.boolean(),
+      }),
+    ),
   }),
 )
 export type OrderSheetInput = z.infer<typeof orderSheetSchema>

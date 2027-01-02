@@ -197,7 +197,7 @@ function OrderFormBody(props: OrderFormProps) {
   const [draft, setDraft] = useState(initial.draft)
   const [restored, setRestored] = useState(initial.restored)
   const [pricingNotice, setPricingNotice] = useState(initial.notice)
-  const [activePersonId, setActivePersonId] = useState(initialPersonId)
+  const [pickedPersonId, setActivePersonId] = useState(initialPersonId)
   const [errors, setErrors] = useState<FormErrors>({})
   const [measureTried, setMeasureTried] = useState(false)
   const [openCards, setOpenCards] = useState<Record<string, boolean>>({})
@@ -231,17 +231,19 @@ function OrderFormBody(props: OrderFormProps) {
   useEffect(() => {
     latest.current = draft
     if (!keepsDraft) return
+    // Nothing was typed yet: a restored draft stays stored as it is, even if it shows little in this flow.
+    if (draft === initial.draft) return
     const timer = setTimeout(() => {
       if (!saved.current) keepDraft(accountId, draft)
     }, DRAFT_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [draft, keepsDraft, accountId])
+  }, [draft, initial, keepsDraft, accountId])
 
   // The phone may close the tab once it is in the background: store what is typed right away.
   useEffect(() => {
     if (!keepsDraft) return
     const flush = () => {
-      if (!saved.current) keepDraft(accountId, latest.current)
+      if (!saved.current && latest.current !== initial.draft) keepDraft(accountId, latest.current)
     }
     const flushWhenHidden = () => {
       if (document.visibilityState === 'hidden') flush()
@@ -252,14 +254,14 @@ function OrderFormBody(props: OrderFormProps) {
       document.removeEventListener('visibilitychange', flushWhenHidden)
       window.removeEventListener('pagehide', flush)
     }
-  }, [keepsDraft, accountId])
+  }, [initial, keepsDraft, accountId])
 
   // Leaving the page (it stays mounted, hidden): keep the latest typing, or, after a save,
   // start clean in case this page is opened again.
   useOnHide(() => {
     if (!keepsDraft) return
     if (saved.current) startFresh()
-    else keepDraft(accountId, latest.current)
+    else if (latest.current !== initial.draft) keepDraft(accountId, latest.current)
   })
 
   function startFresh() {
@@ -282,6 +284,9 @@ function OrderFormBody(props: OrderFormProps) {
   for (const { personId } of draft.items) {
     if (!sheetPeople.some((person) => person.id === personId)) sheetPeople.push({ id: personId, name: personNames[personId] ?? '' })
   }
+  // Their chip goes with their last line. What is added next must be for someone on screen, not for them.
+  const pickedIsShown = !simple || sheetPeople.some((person) => person.id === pickedPersonId)
+  const activePersonId = pickedIsShown ? pickedPersonId : (sheetPeople[0]?.id ?? pickedPersonId)
   const groups = simple ? sheetPeople.flatMap((person) => sheetGroups(person.id, garments)) : measureGroups(draft.items, garments)
   const steps: OrderStep[] = simple ? [2, 3] : groups.length > 0 ? [1, 2, 3] : [1, 3]
   const step: OrderStep = steps.includes(draft.step) ? draft.step : 3

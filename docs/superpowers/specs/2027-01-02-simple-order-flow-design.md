@@ -95,8 +95,8 @@ Each garment entry has the shape `private.item_snapshot` already makes, plus its
   - In `create_order`, null books a Detailed order.
   - In `update_order`, null leaves the saved sheet as it is. The version of the app that is live while the migration runs therefore keeps working.
 - The sheet is checked like items are: each person belongs to the account, each garment exists, and each field belongs to its garment with a well-formed value. It uses the existing error codes.
-- On a new order, each garment on the sheet becomes the person's current measurements when it differs from them, through the existing `save_order_measurements`. This includes garments that were measured but not ordered.
-- On an edit, only garments whose values differ from the order's saved sheet do so. Opening and saving an old order must not replace newer measurements.
+- Only garments whose measurements were changed on page 1 become the person's current measurements (the form marks each garment `changed`), through the existing `save_order_measurements`. This includes garments that were measured but not ordered. The rest of the sheet is kept on the order only: it may be older than what was measured since on another phone.
+- On an edit, a garment must also differ from the order's saved sheet. Opening and saving an old order must not replace newer measurements.
 - As today, clearing every box of a garment does not erase the customer's current measurements.
 
 Deleting an order removes its sheet with it; the customer's measurements stay.

@@ -96,13 +96,21 @@ type QtyProps = { id: string; value: number; min?: number; hideLabel?: boolean; 
 
 /** − 1 + : tap to change by one, or type a number (for a dozen uniforms). */
 export function QtyStepper({ id, value, min = 1, hideLabel = false, onChange }: QtyProps) {
-  const [text, setText] = useState(String(value))
+  // A 0 is the placeholder, not text: typing 2 in front of a real 0 would read 20.
+  const textOf = (qty: number) => (qty === 0 ? '' : String(qty))
+  const [text, setText] = useState(textOf(value))
   const [shown, setShown] = useState(value)
 
   // The quantity changed from outside (a tap on − or +, or the garment tapped again).
   if (value !== shown) {
     setShown(value)
-    setText(String(value))
+    setText(textOf(value))
+  }
+
+  function leave() {
+    // Where 0 is allowed, an emptied box means 0; elsewhere the quantity comes back.
+    if (text === '' && min === 0 && value !== 0) onChange(0)
+    else setText(textOf(value))
   }
 
   const stepBy = (by: number) => onChange(Math.min(MAX_QTY, Math.max(min, value + by)))
@@ -131,7 +139,8 @@ export function QtyStepper({ id, value, min = 1, hideLabel = false, onChange }: 
             const qty = Number(digits)
             if (digits !== '' && qty >= min) onChange(qty)
           }}
-          onBlur={() => setText(String(value))}
+          onBlur={leave}
+          placeholder={min === 0 ? '0' : undefined}
           className="h-full w-10 min-w-0 bg-transparent text-center text-lg font-semibold tabular-nums outline-none"
         />
         <button type="button" aria-label="Increase quantity" disabled={value >= MAX_QTY} onClick={() => stepBy(1)} className={buttonClass}>

@@ -382,17 +382,22 @@ function itemValues(
 export function buildSheet(draft: OrderDraft, context: BuildContext): OrderSheetInput {
   const ordering = new Set(draft.items.map((item) => item.personId))
   const onSheet = new Set(context.onSheet ?? [])
-  const changed = (personId: string) =>
-    sheetGroups(personId, context.garments).some(({ key, garment: { fields } }) =>
-      cardChanged(fields, cardTexts(draft, key, fields, context.baselines[key]), startTexts(fields, context.baselines[key])),
+  const changedOf = (personId: string) =>
+    new Set(
+      sheetGroups(personId, context.garments)
+        .filter(({ key, garment: { fields } }) =>
+          cardChanged(fields, cardTexts(draft, key, fields, context.baselines[key]), startTexts(fields, context.baselines[key])),
+        )
+        .map(({ garment }) => garment.id),
     )
   const people = [...new Set([...(context.selectable ?? []), ...ordering])].filter(
-    (personId) => ordering.has(personId) || onSheet.has(personId) || changed(personId),
+    (personId) => ordering.has(personId) || onSheet.has(personId) || changedOf(personId).size > 0,
   )
   const byId = new Map(context.garments.map((garment) => [garment.id, garment]))
 
   return people.map((personId) => {
     const ids = new Set(byId.keys())
+    const changed = changedOf(personId)
     if (context.keepHiddenValues) {
       // Garments archived since the order was booked stay on its sheet.
       for (const key of Object.keys(context.baselines)) {
@@ -404,7 +409,7 @@ export function buildSheet(draft: OrderDraft, context: BuildContext): OrderSheet
       personId,
       garments: [...ids].flatMap((garmentTypeId) => {
         const values = itemValues(draft, personId, garmentTypeId, byId.get(garmentTypeId), context)
-        return values ? [{ garmentTypeId, values }] : []
+        return values ? [{ garmentTypeId, values, changed: changed.has(garmentTypeId) }] : []
       }),
     }
   })

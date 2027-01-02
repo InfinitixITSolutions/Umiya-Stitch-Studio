@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { OrderForm, type OrderFormProps } from '@/components/order-form/order-form'
 import type { FieldDef } from '@/lib/measurement-values'
-import { emptyDraft, groupKey, saveDraft } from '@/lib/order-draft'
+import { emptyDraft, groupKey, loadDraft, saveDraft } from '@/lib/order-draft'
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), back: vi.fn(), push: vi.fn(), refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
@@ -78,8 +78,8 @@ it('books a kurta with the shirt measurements in two pages', async () => {
         {
           personId: RAVI,
           garments: [
-            { garmentTypeId: SHIRT, values: { [CHEST]: inches(33.5) } },
-            { garmentTypeId: KURTA, values: { [LENGTH]: inches(39.5) } },
+            { garmentTypeId: SHIRT, values: { [CHEST]: inches(33.5) }, changed: false },
+            { garmentTypeId: KURTA, values: { [LENGTH]: inches(39.5) }, changed: true },
           ],
         },
       ],
@@ -156,6 +156,51 @@ it('opens a draft typed in the detailed flow on the measurements, with its items
   expect(box('Chest')).toBeVisible()
   await press(user, 'Next')
   expect(within(screen.getByRole('group', { name: 'Kurta' })).getByRole('textbox', { name: 'Quantity' })).toHaveValue('2')
+})
+
+it('keeps a draft with only measurements when the shop goes back to Detailed', async () => {
+  const draft = { ...emptyDraft(ACCOUNT, 'item', 'simple'), measureTexts: { [groupKey(RAVI, KURTA)]: { [LENGTH]: '39.5' } } }
+  saveDraft(ACCOUNT, draft)
+  const { unmount } = render(<OrderForm {...props} flow="detailed" />)
+  await new Promise((resolve) => setTimeout(resolve, 700)) // past the autosave
+  unmount()
+  expect(loadDraft(ACCOUNT)?.measureTexts).toEqual(draft.measureTexts)
+})
+
+it('goes back to someone on screen when the last line of an archived family member is taken off', async () => {
+  actions.updateOrderAction.mockReturnValue(new Promise(() => {}))
+  const user = userEvent.setup()
+  const line = { garmentTypeId: SHIRT, itemName: 'Shirt', qty: 1, ratePaise: null, notes: '' }
+  render(
+    <OrderForm
+      {...props}
+      mode="edit"
+      onSheet={[RAVI, MEERA]}
+      order={{
+        orderId: ORDER,
+        slipNo: 1800,
+        bookingDate: '2027-01-02',
+        deliveryDate: '2027-01-09',
+        adjustmentPaise: 0,
+        fixedTotalPaise: null,
+        tailorId: null,
+        tailorName: null,
+        notes: '',
+        paidPaise: 0,
+        items: [
+          { ...line, id: ITEM, personId: RAVI },
+          { ...line, id: 'f0000000-0000-4000-8000-000000000003', personId: MEERA },
+        ],
+      }}
+    />,
+  )
+  await press(user, 'Next')
+  await press(user, 'Meera')
+  await user.click(within(screen.getByRole('group', { name: 'Shirt for Meera' })).getByRole('button', { name: 'Decrease quantity' }))
+  await addOne(user, 'Kurta')
+  await press(user, 'Save changes')
+  const [, sent] = actions.updateOrderAction.mock.calls[0]
+  expect(sent.items.map((item: { personId: string }) => item.personId)).toEqual([RAVI, RAVI])
 })
 
 it('edits an order with everyone on its sheet kept', async () => {

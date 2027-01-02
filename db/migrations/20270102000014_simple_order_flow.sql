@@ -10,7 +10,7 @@ alter table public.shop_settings
 alter table public.orders
   add column measurement_sheet jsonb check (measurement_sheet is null or jsonb_typeof(measurement_sheet) = 'array');
 
--- Checks a sheet as typed: [{ person_id, garments: [{ garment_type_id, values }] }]. Null is fine: no sheet.
+-- Checks a sheet as typed: [{ person_id, garments: [{ garment_type_id, values, changed }] }]. Null is fine: no sheet.
 create or replace function private.check_sheet(p_account_id uuid, p_sheet jsonb)
 returns void
 language plpgsql
@@ -95,8 +95,10 @@ as $$
   ), '[]'::jsonb) end;
 $$;
 
--- What was typed on the sheet becomes the person's current measurements. p_saved is the order's sheet
--- before an edit: garments that did not change are skipped, so an old order cannot replace newer measurements.
+-- What was typed on the sheet becomes the person's current measurements. The rest of the sheet does not:
+-- it may be older than what was measured since, on another phone or after this order was booked. So a
+-- garment is skipped when the form says "changed": false, or when it is as in p_saved, the order's sheet
+-- before an edit.
 create or replace function private.save_sheet_measurements(p_order_id uuid, p_sheet jsonb, p_saved jsonb)
 returns void
 language plpgsql
@@ -112,6 +114,7 @@ begin
     select p.e ->> 'person_id', g.e ->> 'garment_type_id', private.clean_values(g.e -> 'values')
     from jsonb_array_elements(coalesce(p_sheet, '[]'::jsonb)) as p (e)
     cross join lateral jsonb_array_elements(p.e -> 'garments') as g (e)
+    where coalesce((g.e ->> 'changed')::boolean, true)
   loop
     if private.snapshot_values(private.sheet_garment(p_saved, v_person, v_garment)) is distinct from v_values then
       perform private.save_order_measurements(p_order_id, v_person::uuid, v_garment::uuid, v_values);
@@ -211,7 +214,8 @@ begin
   loop
     perform private.insert_order_item(v_order_id, v_item, v_sort::integer);
     v_garment := nullif(v_item ->> 'garment_type_id', '')::uuid;
-    if v_garment is not null then
+    -- On a Simple order the sheet decides what is saved.
+    if v_garment is not null and v_sheet is null then
       perform private.save_order_measurements(v_order_id, (v_item ->> 'person_id')::uuid, v_garment, v_item -> 'values');
     end if;
   end loop;

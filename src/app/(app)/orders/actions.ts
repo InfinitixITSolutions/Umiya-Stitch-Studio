@@ -69,7 +69,11 @@ function rpcSheet(sheet: OrderSheetInput | undefined) {
   return (
     sheet?.map((person) => ({
       person_id: person.personId,
-      garments: person.garments.map((garment) => ({ garment_type_id: garment.garmentTypeId, values: garment.values })),
+      garments: person.garments.map((garment) => ({
+        garment_type_id: garment.garmentTypeId,
+        values: garment.values,
+        changed: garment.changed,
+      })),
     })) ?? null
   )
 }

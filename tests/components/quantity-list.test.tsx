@@ -58,12 +58,14 @@ function Harness({ start = [], people = [ravi], pricing = 'item', errors = {} }:
   )
 }
 const row = (name: string) => within(screen.getByRole('group', { name }))
-const qty = (name: string) => row(name).getByRole('textbox', { name: 'Quantity' })
+const qty = (name: string) => row(name).getByRole<HTMLInputElement>('textbox', { name: 'Quantity' })
+/** What the box reads: a 0 is its placeholder. */
+const shownQty = (name: string) => qty(name).value || qty(name).placeholder
 
 it('starts every garment at 0, and opens its rate and note once it is ordered', async () => {
   const user = userEvent.setup()
   render(<Harness />)
-  expect(qty('Shirt')).toHaveValue('0')
+  expect(shownQty('Shirt')).toBe('0')
   expect(row('Shirt').getByRole('button', { name: 'Decrease quantity' })).toBeDisabled()
   expect(screen.queryByRole('textbox', { name: 'Rate (optional)' })).not.toBeInTheDocument()
 
@@ -73,7 +75,24 @@ it('starts every garment at 0, and opens its rate and note once it is ordered', 
   expect(row('Shirt').getByRole('textbox', { name: 'Note (optional)' })).toBeVisible()
 
   await user.click(row('Shirt').getByRole('button', { name: 'Decrease quantity' }))
-  expect(qty('Shirt')).toHaveValue('0')
+  expect(shownQty('Shirt')).toBe('0')
+  expect(screen.queryByRole('textbox', { name: 'Rate (optional)' })).not.toBeInTheDocument()
+})
+
+it('gives the digit that was typed, wherever in the box the tap landed', async () => {
+  const user = userEvent.setup()
+  render(<Harness />)
+  await user.type(qty('Shirt'), '2', { initialSelectionStart: 0, initialSelectionEnd: 0 })
+  expect(qty('Shirt')).toHaveValue('2')
+})
+
+it('takes a garment off when its quantity is emptied', async () => {
+  const user = userEvent.setup()
+  render(<Harness start={[line()]} />)
+  await user.clear(qty('Shirt'))
+  expect(row('Shirt').getByRole('textbox', { name: 'Rate (optional)' })).toBeVisible() // still typing
+  await user.tab()
+  expect(shownQty('Shirt')).toBe('0')
   expect(screen.queryByRole('textbox', { name: 'Rate (optional)' })).not.toBeInTheDocument()
 })
 
@@ -96,7 +115,7 @@ it('keeps the lines of other family members in sight', async () => {
   const user = userEvent.setup()
   render(<Harness start={[line()]} people={[ravi, meera]} />)
   await user.click(screen.getByRole('button', { name: 'Meera' }))
-  expect(qty('Shirt for Meera')).toHaveValue('0')
+  expect(shownQty('Shirt for Meera')).toBe('0')
   expect(screen.getByRole('list', { name: 'Also on this order' })).toHaveTextContent('Shirt ×2 · Ravi')
 })
 

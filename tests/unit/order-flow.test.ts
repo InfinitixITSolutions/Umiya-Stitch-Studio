@@ -98,8 +98,9 @@ describe('the sheet sent with a Simple order', () => {
       {
         personId: RAVI,
         garments: [
-          { garmentTypeId: SHIRT, values: { [CHEST]: inches(33.5) } },
-          { garmentTypeId: KURTA, values: { [LENGTH]: inches(39.5) } },
+          // Only what was typed now may become the customer's new measurements.
+          { garmentTypeId: SHIRT, values: { [CHEST]: inches(33.5) }, changed: false },
+          { garmentTypeId: KURTA, values: { [LENGTH]: inches(39.5) }, changed: true },
         ],
       },
     ])
@@ -121,8 +122,8 @@ describe('the sheet sent with a Simple order', () => {
       {
         personId: RAVI,
         garments: [
-          { garmentTypeId: SHIRT, values: { [OLD_FIELD]: inches(12), [CHEST]: inches(33.5) } },
-          { garmentTypeId: OLD_GARMENT, values: { [OLD_FIELD]: inches(20) } },
+          { garmentTypeId: SHIRT, values: { [OLD_FIELD]: inches(12), [CHEST]: inches(33.5) }, changed: false },
+          { garmentTypeId: OLD_GARMENT, values: { [OLD_FIELD]: inches(20) }, changed: false },
         ],
       },
     ])
